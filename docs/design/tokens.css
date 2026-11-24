@@ -1,0 +1,111 @@
+/* Maisonnée — design tokens (source de vérité, cf. DESIGN.md).
+   Repris tel quel par src/web/styles/tokens.css et exposé à Tailwind 4 via @theme inline. */
+
+:root {
+  color-scheme: light dark;
+
+  /* Typo */
+  --font-sans: system-ui, -apple-system, "SF Pro Text", Roboto, "Segoe UI Variable", sans-serif;
+  --text-large-title: 2.125rem; --leading-large-title: 2.5625rem;
+  --text-title-2: 1.375rem;     --leading-title-2: 1.75rem;
+  --text-title-3: 1.25rem;      --leading-title-3: 1.5625rem;
+  --text-headline: 1.0625rem;   --leading-headline: 1.375rem;
+  --text-body: 1.0625rem;       --leading-body: 1.375rem;
+  --text-subhead: 0.9375rem;    --leading-subhead: 1.25rem;
+  --text-footnote: 0.8125rem;   --leading-footnote: 1.125rem;
+  --text-caption: 0.75rem;      --leading-caption: 1rem;
+
+  /* Formes */
+  --radius-field: 10px;
+  --radius-row: 14px;
+  --radius-sheet: 22px;
+  --hairline: 0.5px;
+
+  /* Mouvement */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 120ms;
+  --dur-base: 220ms;
+
+  /* Couleurs — clair */
+  --bg: oklch(96.6% 0.004 85);
+  --surface: oklch(100% 0 0);
+  --surface-2: oklch(93.5% 0.005 85);
+  --surface-3: oklch(89% 0.006 85);
+  --separator: oklch(84% 0.006 85);
+  --label: oklch(20% 0.01 270);
+  --label-2: oklch(47% 0.012 270);
+  --label-3: oklch(64% 0.01 270);
+  --accent: oklch(52% 0.19 268);
+  --accent-soft: oklch(93% 0.035 268);
+  --on-accent: oklch(99% 0 0);
+  --late: oklch(58% 0.17 32);
+  --late-soft: oklch(94.5% 0.03 32);
+  --done: oklch(62% 0.13 155);
+  --done-soft: oklch(94.5% 0.035 155);
+  --warn: oklch(70% 0.15 70);
+  --warn-soft: oklch(95.5% 0.045 80);
+  --bar: oklch(98% 0.003 85 / 0.78);
+  --scrim: oklch(15% 0.01 270 / 0.32);
+  --shadow-1: 0 1px 2px oklch(20% 0.02 270 / 0.06), 0 1px 1px oklch(20% 0.02 270 / 0.04);
+  --shadow-sheet: 0 -8px 40px oklch(20% 0.02 270 / 0.18);
+
+  /* Teintes membres (luminosité égale) */
+  --member-1: oklch(62% 0.16 268); /* indigo */
+  --member-2: oklch(66% 0.15 25);  /* corail */
+  --member-3: oklch(66% 0.13 160); /* sauge */
+  --member-4: oklch(72% 0.14 75);  /* ambre */
+  --member-5: oklch(63% 0.15 320); /* prune */
+  --member-6: oklch(66% 0.12 220); /* ciel */
+  --member-7: oklch(64% 0.14 125); /* olive */
+  --member-8: oklch(63% 0.13 350); /* rose */
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: oklch(13.5% 0.004 270);
+    --surface: oklch(20.5% 0.006 270);
+    --surface-2: oklch(25.5% 0.007 270);
+    --surface-3: oklch(31% 0.008 270);
+    --separator: oklch(34% 0.008 270);
+    --label: oklch(96.5% 0.003 270);
+    --label-2: oklch(74% 0.01 270);
+    --label-3: oklch(56% 0.01 270);
+    --accent: oklch(70% 0.15 268);
+    --accent-soft: oklch(30% 0.07 268);
+    --on-accent: oklch(16% 0.02 268);
+    --late: oklch(72% 0.14 32);
+    --late-soft: oklch(29% 0.06 32);
+    --done: oklch(74% 0.13 155);
+    --done-soft: oklch(28% 0.05 155);
+    --warn: oklch(80% 0.13 75);
+    --warn-soft: oklch(30% 0.05 75);
+    --bar: oklch(18% 0.005 270 / 0.78);
+    --scrim: oklch(0% 0 0 / 0.5);
+    --shadow-1: none;
+    --shadow-sheet: 0 -8px 40px oklch(0% 0 0 / 0.5);
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: oklch(13.5% 0.004 270);
+  --surface: oklch(20.5% 0.006 270);
+  --surface-2: oklch(25.5% 0.007 270);
+  --surface-3: oklch(31% 0.008 270);
+  --separator: oklch(34% 0.008 270);
+  --label: oklch(96.5% 0.003 270);
+  --label-2: oklch(74% 0.01 270);
+  --label-3: oklch(56% 0.01 270);
+  --accent: oklch(70% 0.15 268);
+  --accent-soft: oklch(30% 0.07 268);
+  --on-accent: oklch(16% 0.02 268);
+  --late: oklch(72% 0.14 32);
+  --late-soft: oklch(29% 0.06 32);
+  --done: oklch(74% 0.13 155);
+  --done-soft: oklch(28% 0.05 155);
+  --warn: oklch(80% 0.13 75);
+  --warn-soft: oklch(30% 0.05 75);
+  --bar: oklch(18% 0.005 270 / 0.78);
+  --scrim: oklch(0% 0 0 / 0.5);
+  --shadow-1: none;
+  --shadow-sheet: 0 -8px 40px oklch(0% 0 0 / 0.5);
+}
