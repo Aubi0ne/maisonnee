@@ -28,3 +28,10 @@ Validé par un vrai programme sous Bun (pas de supposition) — à reprendre tel
 ## Contraintes VPS
 - RAM 8 Go déjà chargée (~4,8 Go utilisés) : garder la limite WIP agents à 1, pas de `vite dev` qui traîne.
 - Aucun SMTP : pas de flux e-mail (cf. ADR 0004).
+
+## E2E et passkeys
+- Chromium (headless shell v1255) pour `@playwright/test` 1.65.1 est déjà dans `~/.cache/ms-playwright`.
+- Passkeys testables en E2E : session CDP `WebAuthn.enable` + `WebAuthn.addVirtualAuthenticator`
+  (`ctap2`, `internal`, `hasResidentKey`, `hasUserVerification`, `isUserVerified`,
+  `automaticPresenceSimulation`) puis `navigator.credentials.create` sur `http://localhost` → OK
+  (rpID `localhost` en test, `maisonnee.fabertools.app` en prod, via variable d'environnement).
