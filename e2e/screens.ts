@@ -17,16 +17,45 @@ export type Screen = {
   /** Base servie : `demo` (seedée) ou `empty` (seulement migrée). */
   instance: Instance;
   auth: ScreenAuth;
+  /** Capture de toute la hauteur de la page (sinon : la fenêtre iPhone 15). */
+  fullPage?: boolean;
   /** Exécutée après le chargement et avant la capture (attente, clic, ouverture de sheet…). */
   prepare?: (page: Page) => Promise<void>;
 };
 
+/** Attend le grand titre (h1) de l'écran. */
+const title = (name: string) => (page: Page) =>
+  page.getByRole("heading", { level: 1, name }).waitFor();
+
 export const screens: readonly Screen[] = [
+  { name: "aujourdhui", path: "/", instance: "demo", auth: "none", prepare: title(fr.today.title) },
   {
-    name: "accueil",
-    path: "/",
+    name: "taches",
+    path: "/taches",
     instance: "demo",
     auth: "none",
-    prepare: (page) => page.getByRole("heading", { level: 1, name: fr.app.name }).waitFor(),
+    prepare: title(fr.tasks.title),
+  },
+  {
+    name: "agenda",
+    path: "/agenda",
+    instance: "demo",
+    auth: "none",
+    prepare: title(fr.agenda.title),
+  },
+  {
+    name: "foyer",
+    path: "/foyer",
+    instance: "demo",
+    auth: "none",
+    prepare: title(fr.household.title),
+  },
+  {
+    name: "catalogue",
+    path: "/_catalogue",
+    instance: "demo",
+    auth: "none",
+    fullPage: true,
+    prepare: title(fr.catalogue.title),
   },
 ];

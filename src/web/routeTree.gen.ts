@@ -9,50 +9,152 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
+import { Route as AppRouteImport } from './routes/_app'
+import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppCatalogueRouteImport } from './routes/_app/[_]catalogue'
+import { Route as AppAgendaRouteImport } from './routes/_app/agenda'
+import { Route as AppFoyerRouteImport } from './routes/_app/foyer'
+import { Route as AppTachesRouteImport } from './routes/_app/taches'
 
-const IndexRoute = IndexRouteImport.update({
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCatalogueRoute = AppCatalogueRouteImport.update({
+  id: '/_catalogue',
+  path: '/_catalogue',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAgendaRoute = AppAgendaRouteImport.update({
+  id: '/agenda',
+  path: '/agenda',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFoyerRoute = AppFoyerRouteImport.update({
+  id: '/foyer',
+  path: '/foyer',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppTachesRoute = AppTachesRouteImport.update({
+  id: '/taches',
+  path: '/taches',
+  getParentRoute: () => AppRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
+  '/': typeof AppIndexRoute
+  '/_catalogue': typeof AppCatalogueRoute
+  '/agenda': typeof AppAgendaRoute
+  '/foyer': typeof AppFoyerRoute
+  '/taches': typeof AppTachesRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
+  '/_catalogue': typeof AppCatalogueRoute
+  '/agenda': typeof AppAgendaRoute
+  '/foyer': typeof AppFoyerRoute
+  '/taches': typeof AppTachesRoute
+  '/': typeof AppIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
+  '/_app': typeof AppRouteWithChildren
+  '/_app/_catalogue': typeof AppCatalogueRoute
+  '/_app/agenda': typeof AppAgendaRoute
+  '/_app/foyer': typeof AppFoyerRoute
+  '/_app/taches': typeof AppTachesRoute
+  '/_app/': typeof AppIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths: '/' | '/_catalogue' | '/agenda' | '/foyer' | '/taches'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/_catalogue' | '/agenda' | '/foyer' | '/taches' | '/'
+  id:
+    | '__root__'
+    | '/_app'
+    | '/_app/_catalogue'
+    | '/_app/agenda'
+    | '/_app/foyer'
+    | '/_app/taches'
+    | '/_app/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
+  AppRoute: typeof AppRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_app/': {
+      id: '/_app/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/_catalogue': {
+      id: '/_app/_catalogue'
+      path: '/_catalogue'
+      fullPath: '/_catalogue'
+      preLoaderRoute: typeof AppCatalogueRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/agenda': {
+      id: '/_app/agenda'
+      path: '/agenda'
+      fullPath: '/agenda'
+      preLoaderRoute: typeof AppAgendaRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/foyer': {
+      id: '/_app/foyer'
+      path: '/foyer'
+      fullPath: '/foyer'
+      preLoaderRoute: typeof AppFoyerRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/taches': {
+      id: '/_app/taches'
+      path: '/taches'
+      fullPath: '/taches'
+      preLoaderRoute: typeof AppTachesRouteImport
+      parentRoute: typeof AppRoute
     }
   }
 }
 
+interface AppRouteChildren {
+  AppCatalogueRoute: typeof AppCatalogueRoute
+  AppAgendaRoute: typeof AppAgendaRoute
+  AppFoyerRoute: typeof AppFoyerRoute
+  AppTachesRoute: typeof AppTachesRoute
+  AppIndexRoute: typeof AppIndexRoute
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppCatalogueRoute: AppCatalogueRoute,
+  AppAgendaRoute: AppAgendaRoute,
+  AppFoyerRoute: AppFoyerRoute,
+  AppTachesRoute: AppTachesRoute,
+  AppIndexRoute: AppIndexRoute,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
+  AppRoute: AppRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
