@@ -14,6 +14,23 @@ _Avoid_ : utilisateur, profil, compte.
 **Admin** / **membre** (`role: admin | member`) : l'admin gère les règles du foyer et les invitations ;
 tous voient tout. _Avoid_ : propriétaire (réservé à « owner » d'une tâche).
 
+**Ancien membre** (`Member` retiré) : membre retiré du foyer par un admin ; il ne peut plus se
+connecter mais son nom reste visible dans l'historique. S'il revient par une nouvelle invitation, il
+devient un nouveau membre. _Avoid_ : membre supprimé, désactivé.
+
+**Teinte** (`tint`) : couleur propre à un membre dans son foyer, qui l'identifie partout (avatar,
+pastilles, agenda, jauges). _Avoid_ : couleur (trop générique), thème.
+
+**Invitation** (`Invitation`) : lien à usage unique, valable 7 jours, par lequel une personne rejoint
+le foyer comme membre. _Avoid_ : code, parrainage.
+
+**Lien de récupération** (`RecoveryLink`) : lien à usage unique, généré par un admin pour un membre
+existant qui a perdu l'accès, qui lui permet d'enregistrer une nouvelle passkey. _Avoid_ : réinitialisation,
+mot de passe oublié.
+
+**Passkey** (`Passkey`) : clé d'accès d'un membre, liée à un appareil ou à son trousseau ; seul moyen
+de se connecter. _Avoid_ : mot de passe, identifiant, compte.
+
 ## Tâches
 
 **Tâche** (`Task`) : unité de travail owned, récurrente ou ponctuelle. _Avoid_ : todo, item, corvée.
