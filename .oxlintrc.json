@@ -1,0 +1,69 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "react"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "env": {
+    "browser": true,
+    "es2024": true
+  },
+  "ignorePatterns": ["dist/**", "src/web/routeTree.gen.ts", "drizzle/**"],
+  "rules": {
+    "react/react-in-jsx-scope": "off",
+    "import/no-unassigned-import": [
+      "warn",
+      {
+        "allow": ["**/*.css"]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/domain/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "hono",
+                "message": "Le domaine est pur (ADR 0001) : pas de Hono."
+              },
+              {
+                "name": "drizzle-orm",
+                "message": "Le domaine est pur (ADR 0001) : pas de DB."
+              },
+              {
+                "name": "react",
+                "message": "Le domaine est pur (ADR 0001) : pas de React."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "**/server",
+                  "**/server/**",
+                  "**/web",
+                  "**/web/**",
+                  "src/server/**",
+                  "src/web/**"
+                ],
+                "message": "Le domaine n'importe ni src/server ni src/web (ADR 0001)."
+              },
+              {
+                "regex": "^(bun|node):",
+                "message": "Le domaine est pur (ADR 0001) : aucune I/O, horloge en paramètre."
+              },
+              {
+                "regex": "^(hono|drizzle-orm|react)/",
+                "message": "Le domaine est pur (ADR 0001) : pas de Hono, Drizzle ni React."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
