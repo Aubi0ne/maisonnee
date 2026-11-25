@@ -6,6 +6,8 @@ export type AvatarSize = 24 | 32 | 44 | 72;
 export type MemberTint = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 // Classes statiques (détectées par Tailwind) : la teinte passe par `--avatar-tint`.
+// Mélanges en oklab, pas en oklch : `--surface` est achromatique mais porte une teinte explicite
+// (0° en clair, 270° en sombre) que l'interpolation oklch tirerait vers le rose ou le violet.
 const tints: Record<MemberTint, string> = {
   1: "[--avatar-tint:var(--member-1)]",
   2: "[--avatar-tint:var(--member-2)]",
@@ -42,7 +44,7 @@ export function Avatar({ name, tint, emoji, size = 32, className }: AvatarProps)
       role="img"
       aria-label={name}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklch,var(--avatar-tint)_22%,var(--surface))] font-semibold text-label ring-[color-mix(in_oklch,var(--avatar-tint)_70%,transparent)] ring-inset select-none",
+        "inline-flex shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--avatar-tint)_22%,var(--surface))] font-semibold text-label ring-[color-mix(in_oklab,var(--avatar-tint)_70%,transparent)] ring-inset select-none",
         tints[tint],
         sizing.box,
         emoji ? sizing.emoji : sizing.initials,
