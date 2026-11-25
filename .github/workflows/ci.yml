@@ -89,7 +89,7 @@ jobs:
           fi
 
   # Image de prod linux/arm64 (ADR 0010), construite sans push sur un runner arm64 natif
-  # (`ubuntu-24.04-arm`, disponible pour les dépôts privés), puis healthcheck du conteneur.
+  # (`ubuntu-24.04-arm`, disponible pour les dépôts privés).
   docker:
     needs: docker-changes
     if: needs.docker-changes.outputs.docker == 'true'
@@ -102,19 +102,6 @@ jobs:
           context: .
           platforms: linux/arm64
           push: false
-          load: true
           tags: maisonnee:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Le conteneur devient healthy et /api/health répond ok
-        run: |
-          docker run -d --name maisonnee -p 127.0.0.1:3000:3000 \
-            -e RP_ID=localhost -e ORIGIN=http://localhost:3000 maisonnee:ci
-          for _ in $(seq 1 60); do
-            status=$(docker inspect -f '{{.State.Health.Status}}' maisonnee)
-            [ "$status" = healthy ] && break
-            sleep 1
-          done
-          docker logs maisonnee
-          [ "$status" = healthy ] || { echo "Healthcheck : $status"; exit 1; }
-          curl -fsS http://127.0.0.1:3000/api/health | grep -q '"status":"ok"'

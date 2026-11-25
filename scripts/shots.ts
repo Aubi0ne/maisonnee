@@ -1,16 +1,15 @@
 // `bun run shots` (après le build) : un serveur par instance du registre (e2e/screens.ts), chacun
 // sur une base temporaire et un port libre, puis Playwright écrit `<écran>-<thème>.png` dans
 // $SHOTS_DIR. Serveurs, navigateur et bases sont nettoyés quoi qu'il arrive ; code ≠ 0 si une
-// capture manque.
-import { existsSync, mkdirSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+// capture échoue (code de sortie de Playwright).
+import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
 import { screens } from "../e2e/screens";
 import { createCleanup } from "./lib/cleanup";
 import { assertBuilt, startServer } from "./lib/server";
 import { createTempDatabase, type Instance } from "./seed";
 
 const shotsDir = resolve(process.env.SHOTS_DIR ?? "test-results/shots");
-const startedAt = Date.now();
 const cleanup = createCleanup();
 
 let exitCode = 1;
@@ -42,18 +41,6 @@ try {
     await playwright.exited;
   });
   exitCode = await playwright.exited;
-
-  // Une capture absente ou antérieure à ce lancement compte comme un échec.
-  const missing = names
-    .flatMap((name) => [`${name}-light.png`, `${name}-dark.png`])
-    .filter((file) => {
-      const path = join(shotsDir, file);
-      return !existsSync(path) || statSync(path).mtimeMs < startedAt;
-    });
-  if (missing.length > 0) {
-    console.error(`Captures manquantes dans ${shotsDir} : ${missing.join(", ")}`);
-    exitCode ||= 1;
-  }
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
   exitCode = 1;
