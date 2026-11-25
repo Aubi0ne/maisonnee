@@ -1,17 +1,39 @@
-// Captures pour la revue de design (docs/agents/design-review.md) : `<écran>-<thème>.png` dans
-// $SHOTS_DIR. Registre des écrans et seed démo : T1b.
+// Captures du registre `screens.ts`, lancées par `bun run shots` (scripts/shots.ts) qui fournit un
+// serveur par instance via SHOTS_BASE_URLS. Thème forcé par `data-theme` (préférence de l'appareil,
+// comme dans l'app) et par `colorScheme`.
 import { expect, test } from "@playwright/test";
 import { join } from "node:path";
-import { fr } from "../src/web/lib/i18n/fr";
+import type { Instance } from "../scripts/seed";
+import { THEME_STORAGE_KEY } from "../src/web/lib/theme";
+import { screens } from "./screens";
 
 const SHOTS_DIR = process.env.SHOTS_DIR ?? "test-results/shots";
+const baseUrls: Partial<Record<Instance, string>> = JSON.parse(process.env.SHOTS_BASE_URLS ?? "{}");
 
-for (const theme of ["light", "dark"] as const) {
-  test(`accueil-${theme}`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme: theme });
-    await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1, name: fr.app.name })).toBeVisible();
+for (const screen of screens) {
+  for (const theme of ["light", "dark"] as const) {
+    test(`${screen.name}-${theme}`, async ({ page }) => {
+      const baseUrl = baseUrls[screen.instance];
+      if (!baseUrl) {
+        throw new Error(
+          `Aucun serveur pour l'instance « ${screen.instance} » : lancer \`bun run shots\`.`,
+        );
+      }
+      await page.emulateMedia({ colorScheme: theme });
+      await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), {
+        key: THEME_STORAGE_KEY,
+        value: theme,
+      });
 
-    await page.screenshot({ path: join(SHOTS_DIR, `accueil-${theme}.png`) });
-  });
+      await page.goto(new URL(screen.path, baseUrl).href);
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await page.waitForLoadState("networkidle");
+      await screen.prepare?.(page);
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+
+      await page.screenshot({ path: join(SHOTS_DIR, `${screen.name}-${theme}.png`) });
+    });
+  }
 }

@@ -7,7 +7,7 @@ import type { Db } from "./db/client";
 export type AppDeps = {
   db: Db;
   clock: Clock;
-  /** Dossier de la PWA buildée (`dist/`) à servir hors `/api` ; absent en dev (Vite s'en charge). */
+  /** Dossier de la PWA buildée (`dist/web`) à servir hors `/api` ; absent en dev (Vite s'en charge). */
   webRoot?: string;
 };
 

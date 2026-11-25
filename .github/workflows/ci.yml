@@ -1,4 +1,4 @@
-# CI sur runner GitHub (pas le runner du VPS) : check (lint, format, types, tests), build, e2e.
+# CI sur runner GitHub (pas le runner du VPS) : check (lint, format, types, tests), build, e2e, docker.
 name: CI
 on:
   pull_request:
@@ -39,7 +39,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run build
       - name: React Compiler actif dans le bundle
-        run: grep -q memo_cache_sentinel dist/assets/*.js
+        run: grep -q memo_cache_sentinel dist/web/assets/*.js
 
   e2e:
     runs-on: ubuntu-latest
@@ -65,3 +65,56 @@ jobs:
       - if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: bunx playwright install-deps chromium
       - run: bun run e2e
+
+  # Le job `docker` ne tourne que sur main ou si l'image peut changer sans que `build`/`e2e` le voient.
+  docker-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      docker: ${{ steps.filter.outputs.docker }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: filter
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            echo "docker=true" >> "$GITHUB_OUTPUT"
+          elif git diff --name-only "origin/$BASE_REF...HEAD" \
+            | grep -qE '^(Dockerfile|\.dockerignore|package\.json|bun\.lock|\.github/)'; then
+            echo "docker=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "docker=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Image de prod linux/arm64 (ADR 0010), construite sans push sur un runner arm64 natif
+  # (`ubuntu-24.04-arm`, disponible pour les dépôts privés), puis healthcheck du conteneur.
+  docker:
+    needs: docker-changes
+    if: needs.docker-changes.outputs.docker == 'true'
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/arm64
+          push: false
+          load: true
+          tags: maisonnee:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Le conteneur devient healthy et /api/health répond ok
+        run: |
+          docker run -d --name maisonnee -p 127.0.0.1:3000:3000 \
+            -e RP_ID=localhost -e ORIGIN=http://localhost:3000 maisonnee:ci
+          for _ in $(seq 1 60); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' maisonnee)
+            [ "$status" = healthy ] && break
+            sleep 1
+          done
+          docker logs maisonnee
+          [ "$status" = healthy ] || { echo "Healthcheck : $status"; exit 1; }
+          curl -fsS http://127.0.0.1:3000/api/health | grep -q '"status":"ok"'

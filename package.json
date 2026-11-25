@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "bun scripts/dev.ts",
-    "build": "bunx --bun vite build",
-    "start": "NODE_ENV=production bun src/server/main.ts",
+    "build": "bunx --bun vite build && bun build src/server/main.ts --target=bun --outdir=dist/server",
+    "start": "NODE_ENV=production bun dist/server/main.js",
     "lint": "oxlint --deny-warnings",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
@@ -14,7 +14,7 @@
     "test": "bun test",
     "check": "bun run lint && bun run format:check && bun run typecheck && bun run test",
     "e2e": "bun run build && bun scripts/with-server.ts playwright test --project=e2e --trace off",
-    "shots": "bun run build && bun scripts/with-server.ts playwright test --project=shots --trace off",
+    "shots": "bun run build && bun scripts/shots.ts",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {

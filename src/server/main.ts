@@ -16,8 +16,9 @@ try {
 mkdirSync(dirname(resolve(config.databasePath)), { recursive: true });
 const { db, sqlite } = openDatabase(config.databasePath);
 
-const webRoot =
-  config.nodeEnv === "production" ? new URL("../../dist", import.meta.url).pathname : undefined;
+// Chemins relatifs au dossier de travail (racine du repo, `/app` dans l'image) : identiques que le
+// serveur tourne depuis les sources ou depuis le bundle `dist/server/main.js`.
+const webRoot = config.nodeEnv === "production" ? resolve("dist/web") : undefined;
 const app = createApp({ db, clock: systemClock, webRoot });
 
 const server = Bun.serve({ port: config.port, fetch: app.fetch });

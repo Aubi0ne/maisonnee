@@ -1,0 +1,12 @@
+# Liste blanche : seul ce dont l'image a besoin entre dans le contexte (pas de scripts/, donc pas de
+# seed démo ; ni .env, ni bases, ni node_modules/dist locaux).
+*
+!package.json
+!bun.lock
+!index.html
+!vite.config.ts
+!tsconfig.json
+!src/
+!drizzle/
+!docs/design/tokens.css
+src/**/*.test.ts

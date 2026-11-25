@@ -1,7 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Le serveur (build + base temporaire + port libre) est démarré par scripts/with-server.ts,
-// qui fournit BASE_URL. Chromium seul (préinstallé), au format iPhone 15.
+// Serveurs (build + base temporaire + port libre) démarrés par scripts/with-server.ts (`e2e`,
+// BASE_URL) ou scripts/shots.ts (`shots`, un par instance : SHOTS_BASE_URLS). Chromium seul
+// (préinstallé), au format iPhone 15.
 const iPhone = { ...devices["iPhone 15"], browserName: "chromium" as const };
 
 export default defineConfig({

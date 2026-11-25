@@ -22,5 +22,6 @@ export default defineConfig({
   server: {
     proxy: { "/api": `http://localhost:${apiPort}` },
   },
-  build: { outDir: "dist", emptyOutDir: true },
+  // PWA dans dist/web ; le serveur est bundlé à côté dans dist/server (cf. script `build`).
+  build: { outDir: "dist/web", emptyOutDir: true },
 });

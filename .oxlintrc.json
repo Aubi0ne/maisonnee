@@ -64,6 +64,22 @@
           }
         ]
       }
+    },
+    {
+      "files": ["src/server/**", "src/web/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/scripts", "**/scripts/**"],
+                "message": "Le serveur et la PWA n'importent jamais scripts/ (seed démo, outillage : ticket #3)."
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }
