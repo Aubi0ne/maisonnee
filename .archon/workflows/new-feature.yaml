@@ -1,0 +1,178 @@
+name: new-feature
+description: "Feature. Rounds de grill-with-docs avec toi (questions + réponses recommandées ; glossaire/ADR écrits au fil de l'eau, proposés en MR) → découpage en tickets verticaux (seams, dépendances, triage proposé) que tu valides → publication sur le tracker → le dispatcher lance les tickets ready-for-agent dans l'ordre des dépendances."
+provider: claude
+
+nodes:
+  # ───────── 1. Grill (rounds) : l'agent pose la frontière de décisions, tu réponds ─────────
+  # La session du griller continue d'un round à l'autre (il se souvient de tout).
+  - id: grill-loop
+    loop_group:
+      max_iterations: 15
+      until_bash: 's=$grill.output.status; [ "$s" = done ]'
+      nodes:
+        - id: grill
+          model: opus
+          effort: high
+          maxBudgetUsd: 8
+          skills: [grilling, domain-modeling, codebase-design]
+          allowed_tools: [Read, Grep, Glob, Bash, Write, Edit, Skill, Agent]
+          prompt: |
+            Feature à concevoir avec l'humain :
+            $USER_MESSAGE
+
+            Réponses de l'humain à ton round précédent (vide au premier round) :
+            $LOOP_PREV.answers.output.text
+
+            Applique le skill grilling (arbre de décisions, UN round = toute la frontière,
+            questions numérotées avec ta réponse recommandée, formulées pour que « oui »
+            accepte ta reco ; cherche toi-même les faits dans le code, ne demande que des
+            décisions) et le skill domain-modeling (écris GLOSSARY.md et docs/adr/ dès qu'un
+            terme ou une décision se cristallise ; ne commit pas).
+            « oui » seul de l'humain = toutes tes recommandations acceptées.
+
+            Sortie :
+            - status = "questions" s'il reste une frontière, "done" si tout est décidé ;
+            - round = le round à poser (markdown, en français), vide si done ;
+            - decisions = la synthèse À JOUR de TOUTES les décisions prises (markdown).
+          output_format:
+            type: object
+            properties:
+              status: { type: string, enum: [questions, done] }
+              round: { type: string }
+              decisions: { type: string }
+            required: [status, round, decisions]
+
+        - id: save
+          depends_on: [grill]
+          bash: |
+            D=$grill.output.decisions
+            printf '%s\n' "$D" > "$ARTIFACTS_DIR/decisions.md"; echo saved
+
+        - id: answers
+          depends_on: [save]
+          when: "$grill.output.status == 'questions'"
+          wait:
+            attention: |
+              $grill.output.round
+
+              ---
+              Réponds « oui » pour accepter toutes les recommandations, ou par question
+              (« Q2 : non, plutôt … »).
+            form: message
+
+  # ───────── 2. Découpage en tickets verticaux : tu valides ─────────
+  - id: breakdown-loop
+    depends_on: [grill-loop]
+    loop_group:
+      max_iterations: 6
+      until_bash: 'd=$validate.output.decision; [ "$d" = approve ]'
+      nodes:
+        - id: decisions
+          bash: cat "$ARTIFACTS_DIR/decisions.md"
+
+        - id: breakdown
+          depends_on: [decisions]
+          model: opus
+          effort: high
+          maxBudgetUsd: 8
+          skills: [codebase-design, tdd]
+          allowed_tools: [Read, Grep, Glob, Bash, Skill]
+          prompt: |
+            Découpe la feature en tickets pour des agents de code autonomes.
+            Décisions prises avec l'humain :
+            $decisions.output
+
+            Retour de l'humain sur ton découpage précédent (vide au premier tour) :
+            $LOOP_PREV.validate.output.text
+
+            Règles (to-tickets) : tranches VERTICALES (chaque ticket traverse toutes les
+            couches et est démontrable/vérifiable seul), chacune tenant dans une session ;
+            préfactoring d'abord ; un refactor large = expand → migrate → contract.
+            Chaque ticket : key (T1, T2…), title, body (markdown FR : ## Contexte,
+            ## Impact utilisateur (UNE phrase métier pour les notes de version, « Aucun (technique) » sinon),
+            ## Critères d'acceptation, ## Seams de test (idéalement 1), ## Hors périmètre),
+            blocked_by (clés T* ou tickets existants « #12 »), triage (ready-for-agent par
+            défaut, y compris UI/design — revue de design sur captures — et auth selon
+            l'ADR 0004 ; ready-for-human pour infra/déploiement sur le VPS (Traefik,
+            sauvegardes, systemd), paiement ou risque élevé non couvert par un ADR) et
+            triage_reason. Ne publie rien.
+          output_format:
+            type: object
+            properties:
+              tickets:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    key: { type: string }
+                    title: { type: string }
+                    body: { type: string }
+                    blocked_by: { type: array, items: { type: string } }
+                    triage: { type: string, enum: [ready-for-agent, ready-for-human] }
+                    triage_reason: { type: string }
+                  required: [key, title, body, blocked_by, triage, triage_reason]
+            required: [tickets]
+
+        - id: render
+          depends_on: [breakdown]
+          bash: |
+            B=$breakdown.output
+            printf '%s' "$B" > "$ARTIFACTS_DIR/breakdown.json"
+            python3 -I - "$ARTIFACTS_DIR/breakdown.json" <<'PY'
+            import json, sys
+            b = json.load(open(sys.argv[1]))
+            print("| Ticket | Bloqué par | Triage |\n|---|---|---|")
+            for t in b["tickets"]:
+                print(f"| **{t['key']}** {t['title']} | {', '.join(t['blocked_by']) or '—'} | `{t['triage']}` ({t['triage_reason']}) |")
+            for t in b["tickets"]:
+                print(f"\n---\n### {t['key']} — {t['title']}\n\n{t['body']}")
+            PY
+
+        - id: validate
+          depends_on: [render]
+          wait:
+            attention: |
+              $render.output
+
+              ---
+              **Approuver** = publier ces tickets (les `ready-for-agent` partent dès que leurs
+              dépendances sont mergées, dans la limite WIP).
+              **Rejeter + texte** = tes corrections (découpage, dépendances, triage…).
+            form: approval
+
+  # ───────── 3. Publication : docs (glossaire/ADR) sur main, tickets sur le tracker, dispatch ─────────
+  # Glossaire / ADR → MR (l'agent ne pousse jamais sur main). Sortie = « #N » de la MR docs (vide
+  # s'il n'y a pas de doc) : elle devient un bloquant de chaque ticket, pour qu'aucun agent
+  # n'implémente sans le glossaire / les ADR (le dispatcher attend son merge).
+  # Seuls les chemins existants sont passés à git add (un chemin absent fait échouer TOUT l'ajout).
+  - id: docs
+    depends_on: [breakdown-loop]
+    timeout: 120000
+    bash: |
+      set -e
+      PATHS=$(ls -d GLOSSARY.md GLOSSARY-MAP.md docs/adr 2>/dev/null || true)
+      [ -n "$PATHS" ] && git add -A -- $PATHS
+      if git diff --cached --quiet; then echo "pas de doc" >&2; exit 0; fi
+      git commit -qm "docs: glossaire et ADR issus du grill"
+      BR="docs/grill-$(date +%Y%m%d-%H%M%S)"
+      git push -q origin HEAD:"refs/heads/$BR"
+      URL=$(gh pr create --base "$BASE_BRANCH" --head "$BR" --label docs \
+        --title "docs: glossaire et ADR issus du grill" \
+        --body "Décisions de domaine prises pendant le grill de la feature (workflow new-feature). Les tickets de la feature en dépendent : merge-la pour les débloquer.")
+      echo "MR docs : $URL" >&2
+      echo "#${URL##*/}"
+
+  # Idempotent (refs déjà créées gardées à côté du breakdown) : rejouable sans doublons.
+  - id: publish
+    depends_on: [docs]
+    timeout: 300000
+    retry: { max_attempts: 2, delay_ms: 5000, on_error: all }
+    bash: |
+      DOCS_PR=$docs.output
+      python3 -I .archon/scripts/tracker.py publish "$ARTIFACTS_DIR/breakdown.json" $DOCS_PR
+
+  - id: dispatch
+    depends_on: [publish]
+    timeout: 300000
+    bash: |
+      python3 -I .archon/scripts/dispatch.py

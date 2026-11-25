@@ -1,0 +1,15 @@
+# Squash merge only: the PR title becomes the commit on main, which git-cliff turns into
+# CHANGELOG.md (Keep a Changelog) and the SemVer bump. So the title must be a Conventional Commit.
+name: PR title
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened]
+permissions:
+  pull-requests: read
+jobs:
+  conventional-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: amannn/action-semantic-pull-request@v6
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

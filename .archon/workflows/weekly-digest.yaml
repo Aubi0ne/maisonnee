@@ -1,0 +1,85 @@
+name: weekly-digest
+description: "Résumé des travaux : fait / en cours / prévu / bloqué, en deux versions (hiérarchie : métier ; moi : technique). Faits bruts collectés par gh et git-cliff (sans LLM), rédaction par un agent, publié en issue GitHub `digest` (fermée aussitôt). Argument optionnel : nombre de jours (défaut 7). Lancé chaque lundi par archon-digest.timer."
+provider: claude
+
+nodes:
+  # Faits bruts (gh + git-cliff), jamais inventés par le LLM
+  - id: facts
+    bash: |
+      set -e
+      DAYS=$(echo "$ARGUMENTS" | grep -oE '[0-9]+' | head -1); DAYS=${DAYS:-7}
+      SINCE=$(date -d "-$DAYS days" +%F)
+      bun install --frozen-lockfile >/dev/null 2>&1 || true
+      J='.[] | {n: .number, title, labels: [.labels[].name], created: .createdAt, closed: .closedAt, merged: .mergedAt, draft: .isDraft, body: ((.body // "")[0:3000])}'
+      echo "PÉRIODE : $SINCE → $(date +%F) ($DAYS jours)"
+      echo; echo "TICKETS FERMÉS SUR LA PÉRIODE :"
+      gh issue list --state closed --search "closed:>=$SINCE -label:digest" -L 200 --json number,title,labels,createdAt,closedAt,body --jq "$J"
+      echo; echo "MR MERGÉES SUR LA PÉRIODE :"
+      gh pr list --state merged --search "merged:>=$SINCE" -L 200 --json number,title,labels,createdAt,mergedAt --jq "$J"
+      echo; echo "TICKETS OUVERTS :"
+      gh issue list --state open --search "-label:digest" -L 300 --json number,title,labels,createdAt,body --jq "$J"
+      echo; echo "MR OUVERTES :"
+      gh pr list --state open -L 100 --json number,title,labels,createdAt,isDraft,body --jq "$J"
+      echo; echo "RELEASE : dernière $(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo —), prochaine $(bunx git-cliff --bumped-version 2>/dev/null)"
+      echo "CHANGELOG NON PUBLIÉ (git-cliff) :"
+      bunx git-cliff --unreleased --strip all 2>/dev/null || true
+
+  - id: write
+    depends_on: [facts]
+    model: sonnet
+    effort: medium
+    allowed_tools: []
+    prompt: |
+      Tu rédiges le résumé des travaux à partir des FAITS bruts ci-dessous (JSON du tracker).
+      Lecture des labels : FAIT = tickets fermés et MR mergées sur la période ; EN COURS =
+      `agent:in-progress`, `agent:pr-open` et MR ouvertes (leurs cases « - [ ] » de la section
+      « À trancher » sont des décisions en attente) ; PRÉVU = `ready-for-agent`,
+      `ready-for-human`, `needs-triage` (une ligne « Bloqué par : #N » = dépendance) ; BLOQUÉ =
+      `agent:failed`, `needs-info`. Un ticket décrit son effet métier dans « Impact utilisateur ».
+      Règle absolue : n'utilise QUE ces faits. Rien d'inventé, aucune estimation de date
+      qui n'y figure pas. Cite les références (#N) pour chaque point. Français.
+
+      `boss` : pour ma hiérarchie, non technique, 15 lignes maximum, en markdown avec ces
+      sections (omets une section vide) :
+        **En bref** (2 phrases : ce qui a avancé, ce qui arrive)
+        **Livré** (en langage métier, depuis l'Impact utilisateur ; pas de noms de fonctions)
+        **En cours** · **Prochaines étapes** · **Risques / blocages**
+        **Décisions attendues** (les questions « À trancher » reformulées pour un décideur,
+        regroupées ; dis à qui revient la décision si c'est évident, sinon « à arbitrer »)
+      `me` : pour le développeur, technique et dense : MR à reviewer en priorité (la plus
+      ancienne ou la plus bloquante d'abord), tickets prêts mais bloqués et par quoi, échecs
+      d'agent, prochaine version SemVer et son changelog non publié, métriques (lead time,
+      part des MR faites par agent), et UNE suggestion d'action concrète pour la semaine.
+      `title` : « Digest <since> → <until> » avec les dates de la période.
+
+      FAITS :
+      $facts.output
+    output_format:
+      type: object
+      properties:
+        title: { type: string }
+        boss: { type: string }
+        me: { type: string }
+      required: [title, boss, me]
+
+  - id: publish
+    depends_on: [write]
+    bash: |
+      set -e
+      W=$write.output
+      printf '%s' "$W" > "$ARTIFACTS_DIR/digest-text.json"
+      python3 -I - "$ARTIFACTS_DIR/digest-text.json" "$ARTIFACTS_DIR/digest.md" <<'PY'
+      import json, sys
+      w = json.load(open(sys.argv[1]))
+      open(sys.argv[2], "w").write(
+          f"## 👔 Pour la hiérarchie\n\n{w['boss'].strip()}\n\n---\n\n"
+          f"## 🛠️ Pour moi\n\n{w['me'].strip()}\n\n"
+          "<sub>Généré par le workflow Archon `weekly-digest` à partir des labels du tracker et de git.</sub>\n")
+      print(w["title"])
+      PY
+      TITLE=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["title"])' "$ARTIFACTS_DIR/digest-text.json")
+      if [ "${DIGEST_DRY_RUN:-0}" = 1 ]; then cat "$ARTIFACTS_DIR/digest.md"; exit 0; fi
+      python3 -I .archon/scripts/tracker.py ensure-labels >/dev/null
+      URL=$(gh issue create --title "📋 $TITLE" --label digest --body-file "$ARTIFACTS_DIR/digest.md")
+      gh issue close "$URL" --reason "completed" >/dev/null
+      echo "$URL"

@@ -1,0 +1,39 @@
+# Merging the release PR (squash commit "chore(release): vX.Y.Z (#N)", opened by the Archon
+# workflow `release`) tags main and publishes the GitHub Release:
+#   functional notes (docs/releases/vX.Y.Z.md) + technical changelog (git-cliff, cliff.toml).
+name: Release
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: startsWith(github.event.head_commit.message, 'chore(release): v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: version
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: echo "v=$(printf '%s' "$MSG" | head -1 | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -1)" >> "$GITHUB_OUTPUT"
+      - uses: orhun/git-cliff-action@v4
+        with:
+          version: v2.14.2
+          config: cliff.toml
+          args: --unreleased --tag ${{ steps.version.outputs.v }} --strip all
+        env:
+          OUTPUT: technical.md
+      - name: Tag + GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.version.outputs.v }}
+        run: |
+          set -e
+          [ -n "$V" ] || { echo "::error::version introuvable dans le message du commit"; exit 1; }
+          if gh release view "$V" >/dev/null 2>&1; then echo "$V déjà publiée"; exit 0; fi
+          { [ -f "docs/releases/$V.md" ] && cat "docs/releases/$V.md" && echo
+            echo "## Changelog technique"; echo; cat technical.md; } > notes.md
+          gh release create "$V" --target "$GITHUB_SHA" --title "$V" --notes-file notes.md

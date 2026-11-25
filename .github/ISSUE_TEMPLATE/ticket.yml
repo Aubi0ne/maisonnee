@@ -1,0 +1,29 @@
+name: Ticket
+description: Un changement à faire (agent ou humain). Les workflows Archon new-ticket / new-feature produisent le même format.
+labels: [needs-triage]
+body:
+  - type: textarea
+    id: contexte
+    attributes: { label: Contexte, description: Pourquoi ce changement ? }
+    validations: { required: true }
+  - type: input
+    id: impact
+    attributes:
+      label: Impact utilisateur
+      description: >-
+        UNE phrase en langage métier, telle qu'elle apparaîtra dans les notes de version
+        (ex. « Le client peut appliquer un code promo à son panier. »). « Aucun (technique) » sinon.
+    validations: { required: true }
+  - type: textarea
+    id: criteres
+    attributes: { label: Critères d'acceptation, description: Vérifiables, valeurs chiffrées, cas limites, erreurs. }
+    validations: { required: true }
+  - type: textarea
+    id: seams
+    attributes: { label: Seams de test, description: "`path#symbol` : ce que ça couvre (idéalement 1)." }
+  - type: textarea
+    id: hors-perimetre
+    attributes: { label: Hors périmètre }
+  - type: input
+    id: bloque
+    attributes: { label: Dépendances, description: "Format : Bloqué par : #12, #13", placeholder: "Bloqué par : #12" }

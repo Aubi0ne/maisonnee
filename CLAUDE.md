@@ -32,3 +32,19 @@ Oxlint + Oxfmt · Playwright.
 - Textes UI en français, centralisés dans `src/web/lib/i18n/fr.ts`.
 - Pas de secret dans le repo ; config par variables d'environnement (`.env.example` à jour).
 - Commits Conventional Commits ; la MR référence le ticket (`Closes #N`).
+
+## Contrat avec les workflows Archon (`.archon/`)
+Le pack (copié d'archon-poc, adapté) attend ces scripts `package.json` :
+- `check` : lint + format:check + typecheck + tests unitaires — lancé par `.archon/scripts/checks.sh`
+  à chaque tour de review, avant la MR et dans `pr-feedback`.
+- `shots` : captures Playwright des écrans principaux (iPhone 15, clair + sombre, base de démo seedée
+  et temporaire) écrites dans `$SHOTS_DIR` (`<écran>-<thème>.png`) — utilisées par la revue de design
+  (`docs/agents/design-review.md`) et publiées dans la MR.
+- `e2e` : parcours critiques Playwright (`--trace off`).
+
+## Agent skills
+- Tracker : `docs/agents/issue-tracker.md` ; labels de triage : `docs/agents/triage-labels.md`.
+- Releases : `docs/agents/releases.md` (Conventional Commits → git-cliff → SemVer ; squash merge only).
+- Langage du domaine : `GLOSSARY.md` ; décisions : `docs/adr/` (contexte unique).
+- Skills vendorisés dans `.claude/skills/` (mattpocock/skills@d653911 : implement, tdd, codebase-design,
+  code-review, pr, grilling, domain-modeling).

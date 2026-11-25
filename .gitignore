@@ -1,0 +1,10 @@
+node_modules/
+.archon/.env
+__pycache__/
+dist/
+data/
+.env
+*.db
+*.db-*
+playwright-report/
+test-results/

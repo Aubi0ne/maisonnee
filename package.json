@@ -1,0 +1,9 @@
+{
+  "name": "maisonnee",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "git-cliff": "2.14.2"
+  }
+}
