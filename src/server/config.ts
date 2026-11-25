@@ -20,17 +20,7 @@ const Env = z
     databasePath: env.DATABASE_PATH ?? "data/maisonnee.db",
     rpId: env.RP_ID ?? "localhost",
     origin: env.ORIGIN ?? `http://localhost:${env.PORT}`,
-  }))
-  .superRefine((config, ctx) => {
-    const host = new URL(config.origin).hostname;
-    if (host !== config.rpId && !host.endsWith(`.${config.rpId}`)) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["RP_ID"],
-        message: `doit être le domaine d'ORIGIN (${host}) ou un de ses suffixes`,
-      });
-    }
-  });
+  }));
 
 export type Config = z.output<typeof Env>;
 
