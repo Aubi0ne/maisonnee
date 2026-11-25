@@ -1,0 +1,3 @@
+[test]
+# Les specs Playwright (`e2e/*.spec.ts`) ne sont pas des tests `bun test`.
+root = "src"
