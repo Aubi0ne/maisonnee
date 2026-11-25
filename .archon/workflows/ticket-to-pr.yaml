@@ -5,7 +5,8 @@ provider: claude
 # Garde-fous transverses :
 # - `timeout` (ms) sur tout bash qui lance des tests ou attend le réseau (sans lui, aucune limite) ;
 # - `retry` sur les appels gh idempotents (les bash ne sont jamais rejoués par défaut) ;
-# - `maxBudgetUsd` par nœud IA (plafond de coût, le nœud échoue s'il est dépassé) ;
+# - `maxBudgetUsd` par nœud IA (plafond de coût, le nœud échoue s'il est dépassé) — relevés pour Maisonnée
+#   (app complète : implement 30, fix 15, review-full 15, ci-fix 8) ;
 # - `mutates_checkout: false` sur les agents en lecture seule (le moteur vérifie qu'ils n'ont rien modifié).
 
 nodes:
@@ -120,7 +121,7 @@ nodes:
     depends_on: [seams-final]
     model: opus
     effort: high
-    maxBudgetUsd: 15
+    maxBudgetUsd: 30
     skills: [implement, tdd, codebase-design]
     prompt: |
       /implement
@@ -219,7 +220,7 @@ nodes:
       resume: implement
     model: opus
     effort: high
-    maxBudgetUsd: 8
+    maxBudgetUsd: 12
     skills: [tdd]
     prompt: |
       Un relecteur indépendant recommande de modifier ces décisions prises sans spec.
@@ -292,7 +293,7 @@ nodes:
           context: fresh
           model: opus
           effort: high
-          maxBudgetUsd: 10
+          maxBudgetUsd: 15
           mutates_checkout: false
           skills: [code-review]
           allowed_tools: [Read, Grep, Glob, Bash, Skill, Agent]
@@ -382,7 +383,7 @@ nodes:
           context: fresh
           model: sonnet
           effort: high
-          maxBudgetUsd: 4
+          maxBudgetUsd: 6
           mutates_checkout: false
           allowed_tools: [Read, Grep, Glob, Bash]
           prompt: |
@@ -449,7 +450,7 @@ nodes:
             resume: implement
           model: opus
           effort: high
-          maxBudgetUsd: 8
+          maxBudgetUsd: 15
           skills: [tdd, codebase-design]
           prompt: |
             Une code review indépendante de ton travail laisse ces findings bloquants OUVERTS :
@@ -585,7 +586,7 @@ nodes:
           context: fresh
           model: sonnet
           effort: high
-          maxBudgetUsd: 4
+          maxBudgetUsd: 8
           prompt: |
             La CI distante a échoué sur la MR de la branche courante (ticket ci-dessous).
             Logs des jobs en échec :

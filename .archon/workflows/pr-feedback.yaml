@@ -175,7 +175,7 @@ nodes:
           context: fresh
           model: sonnet
           effort: high
-          maxBudgetUsd: 4
+          maxBudgetUsd: 10
           prompt: |
             La CI de la MR a échoué. Logs des jobs en échec :
 
