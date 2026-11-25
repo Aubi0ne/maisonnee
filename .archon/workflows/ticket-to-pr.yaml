@@ -537,7 +537,11 @@ nodes:
       REF=$ref.output
       if git remote get-url origin 2>/dev/null | grep -q github.com; then
         case "$REF" in \#*) grep -q "^Closes $REF\$" "$ARTIFACTS_DIR/pr.md" || printf '\nCloses %s\n' "$REF" >> "$ARTIFACTS_DIR/pr.md";; esac
-        git push -q -u origin HEAD >/dev/null 2>&1
+        if ! git push -q -u origin HEAD 2> "$ARTIFACTS_DIR/push.err"; then
+          cat "$ARTIFACTS_DIR/push.err" >&2
+          grep -q "without .workflows. permission" "$ARTIFACTS_DIR/push.err" && echo "PUSH REFUSÉ : l'app GitHub n'a pas la permission Workflows (la branche modifie .github/workflows). Un humain pousse la branche puis relance : archon workflow resume $WORKFLOW_ID --detach" >&2
+          exit 1
+        fi
         if ! gh pr view --json number >/dev/null 2>&1; then
           # Titre = futur commit squashé sur main → Conventional Commit obligatoire (CHANGELOG + SemVer)
           TITLE=$(git log --reverse --format=%s "$BASE_BRANCH"..HEAD | head -1)
@@ -554,7 +558,11 @@ nodes:
         fi
         echo github
       else
-        git push -q -u origin HEAD >/dev/null 2>&1
+        if ! git push -q -u origin HEAD 2> "$ARTIFACTS_DIR/push.err"; then
+          cat "$ARTIFACTS_DIR/push.err" >&2
+          grep -q "without .workflows. permission" "$ARTIFACTS_DIR/push.err" && echo "PUSH REFUSÉ : l'app GitHub n'a pas la permission Workflows (la branche modifie .github/workflows). Un humain pousse la branche puis relance : archon workflow resume $WORKFLOW_ID --detach" >&2
+          exit 1
+        fi
         echo local
       fi
 
