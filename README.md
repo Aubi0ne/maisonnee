@@ -15,4 +15,16 @@ cp .env.example .env     # puis ajuster (validé au démarrage)
 bun run dev              # API (watch) + Vite sur http://localhost:5173
 bun run check            # lint + format + types + tests (comme la CI)
 bun run e2e              # build + Playwright sur une base temporaire
+bun run shots            # captures clair/sombre des écrans de e2e/screens.ts dans $SHOTS_DIR
+```
+
+- Écrans capturés : registre `e2e/screens.ts` (une entrée par écran ; instance `demo` ou `empty`).
+- Seed démo : `scripts/seed/` (base temporaire ; contenu ajouté dans `content.ts` via les fonctions
+  du serveur). Outil de dev uniquement : refusé si `NODE_ENV=production`, absent de l'image.
+
+## Image Docker
+
+```sh
+docker build --platform linux/arm64 -t maisonnee .
+docker run -p 3000:3000 -v ./data:/data -e RP_ID=localhost -e ORIGIN=http://localhost:3000 maisonnee
 ```
