@@ -7,7 +7,7 @@ Un seul process Bun sert l'API (`/api/*`), le flux temps réel (SSE) et la PWA s
 zéro génération de code, zéro contrat dupliqué. Pour 2 à 6 utilisateurs sur un VPS de 8 Go, toute
 distribution (micro-services, workers séparés) serait du coût sans bénéfice.
 
-Status: accepted
+Status: accepted (découpage en couches remplacé par ADR 0012)
 
 Considered Options:
 - Next.js / TanStack Start (SSR) : le rendu serveur n'apporte rien à une PWA tailnet installée

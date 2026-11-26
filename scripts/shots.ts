@@ -9,7 +9,7 @@ import { createCleanup } from "./lib/cleanup";
 import { assertBuilt, startServer } from "./lib/server";
 import { createTempDatabase, type Instance } from "./seed";
 
-const shotsDir = resolve(process.env.SHOTS_DIR ?? "test-results/shots");
+const shotsDir = resolve(process.env["SHOTS_DIR"] ?? "test-results/shots");
 const cleanup = createCleanup();
 
 let exitCode = 1;

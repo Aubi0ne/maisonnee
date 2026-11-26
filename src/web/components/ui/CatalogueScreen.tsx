@@ -1,11 +1,11 @@
-import { ScreenContent } from "../../components/ui/AppShell";
-import { Avatar, type AvatarSize, type MemberTint } from "../../components/ui/Avatar";
-import { Badge, type BadgeKind } from "../../components/ui/Badge";
-import { Button, type ButtonVariant } from "../../components/ui/Button";
-import { EmptyState } from "../../components/ui/EmptyState";
-import { LargeTitle } from "../../components/ui/LargeTitle";
-import { ListRow, ListSection } from "../../components/ui/ListSection";
-import { SkeletonList } from "../../components/ui/Skeleton";
+import { ScreenContent } from "./AppShell";
+import { Avatar, type AvatarSize, type MemberTint } from "./Avatar";
+import { Badge, type BadgeKind } from "./Badge";
+import { Button, type ButtonVariant } from "./Button";
+import { EmptyState } from "./EmptyState";
+import { LargeTitle } from "./LargeTitle";
+import { ListRow, ListSection } from "./ListSection";
+import { SkeletonList } from "./Skeleton";
 import { fr } from "../../lib/i18n/fr";
 
 const t = fr.catalogue;

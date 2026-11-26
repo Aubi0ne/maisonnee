@@ -1,80 +1,81 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "unicorn", "oxc", "import", "react"],
+  "plugins": ["typescript", "unicorn", "oxc", "import", "react", "node"],
   "categories": {
     "correctness": "error",
-    "suspicious": "warn"
+    "suspicious": "error",
+    "perf": "error"
   },
   "env": {
     "browser": true,
     "es2024": true
   },
-  "ignorePatterns": ["dist/**", "src/web/routeTree.gen.ts", "drizzle/**"],
+  "ignorePatterns": [
+    "dist/**",
+    "src/web/routeTree.gen.ts",
+    "drizzle/**",
+    "scripts/canaries/fixtures/**"
+  ],
   "rules": {
     "react/react-in-jsx-scope": "off",
     "import/no-unassigned-import": [
-      "warn",
+      "error",
       {
         "allow": ["**/*.css"]
+      }
+    ],
+    "import/no-default-export": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "complexity": ["error", 10],
+    "no-await-in-loop": "off",
+    "node/no-process-env": "error",
+    "no-restricted-globals": [
+      "error",
+      {
+        "name": "Date",
+        "message": "Pas de Date : Temporal dans le fuseau du foyer, instant reçu en paramètre (ADR 0008)."
+      }
+    ],
+    "no-restricted-properties": [
+      "error",
+      {
+        "object": "Temporal",
+        "property": "Now",
+        "message": "Seul src/modules/clock lit l'heure réelle : recevoir une horloge (Clock) en paramètre (ADR 0008)."
       }
     ]
   },
   "overrides": [
     {
-      "files": ["src/domain/**"],
+      "files": ["src/modules/clock/**"],
+      "rules": {
+        "no-restricted-properties": "off"
+      }
+    },
+    {
+      "files": ["src/server/main.ts", "scripts/**", "e2e/**", "*.config.ts"],
+      "rules": {
+        "node/no-process-env": "off"
+      }
+    },
+    {
+      "files": ["*.config.ts"],
+      "rules": {
+        "import/no-default-export": "off"
+      }
+    },
+    {
+      "files": ["**/*.test.ts", "**/*.test.tsx"],
       "rules": {
         "no-restricted-imports": [
           "error",
           {
             "paths": [
               {
-                "name": "hono",
-                "message": "Le domaine est pur (ADR 0001) : pas de Hono."
-              },
-              {
-                "name": "drizzle-orm",
-                "message": "Le domaine est pur (ADR 0001) : pas de DB."
-              },
-              {
-                "name": "react",
-                "message": "Le domaine est pur (ADR 0001) : pas de React."
-              }
-            ],
-            "patterns": [
-              {
-                "group": [
-                  "**/server",
-                  "**/server/**",
-                  "**/web",
-                  "**/web/**",
-                  "src/server/**",
-                  "src/web/**"
-                ],
-                "message": "Le domaine n'importe ni src/server ni src/web (ADR 0001)."
-              },
-              {
-                "regex": "^(bun|node):",
-                "message": "Le domaine est pur (ADR 0001) : aucune I/O, horloge en paramètre."
-              },
-              {
-                "regex": "^(hono|drizzle-orm|react)/",
-                "message": "Le domaine est pur (ADR 0001) : pas de Hono, Drizzle ni React."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": ["src/server/**", "src/web/**"],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": ["**/scripts", "**/scripts/**"],
-                "message": "Le serveur et la PWA n'importent jamais scripts/ (seed démo, outillage : ticket #3)."
+                "name": "bun:test",
+                "importNames": ["describe", "beforeEach", "afterEach", "beforeAll", "afterAll"],
+                "message": "Tests plats (ADR 0009) : un test de premier niveau qui crée son propre contexte (src/testing)."
               }
             ]
           }

@@ -4,14 +4,14 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { systemClock, type Clock } from "../../src/server/clock";
-import { openDatabase, type Db } from "../../src/server/db/client";
+import { systemClock, type Clock } from "../../src/modules/clock";
+import { openStorage, type Storage } from "../../src/modules/storage/server";
 import { demoContent } from "./content";
 
 /** `demo` : migrée et seedée ; `empty` : seulement migrée. */
 export type Instance = "demo" | "empty";
 
-export type SeedContext = { db: Db; clock: Clock };
+export type SeedContext = { storage: Storage; clock: Clock };
 
 /** Ajoute du contenu de démo en appelant les fonctions du serveur. */
 export type Seeder = (ctx: SeedContext) => void | Promise<void>;
@@ -36,7 +36,7 @@ export async function createTempDatabase({
   clock = systemClock,
   seeders = demoContent,
 }: CreateTempDatabaseOptions): Promise<TempDatabase> {
-  if (env.NODE_ENV === "production") {
+  if (env["NODE_ENV"] === "production") {
     throw new Error("Le seed démo refuse de tourner en production (NODE_ENV=production).");
   }
 
@@ -44,13 +44,13 @@ export async function createTempDatabase({
   const cleanup = () => rmSync(dir, { recursive: true, force: true });
   const path = join(dir, "maisonnee.db");
   try {
-    const { db, sqlite } = openDatabase(path);
+    const storage = openStorage(path);
     try {
       if (instance === "demo") {
-        for (const seed of seeders) await seed({ db, clock });
+        for (const seed of seeders) await seed({ storage, clock });
       }
     } finally {
-      sqlite.close();
+      storage.close();
     }
   } catch (error) {
     cleanup();

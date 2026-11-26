@@ -1,9 +1,9 @@
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { systemClock } from "../modules/clock";
+import { openStorage } from "../modules/storage/server";
 import { createApp } from "./app";
-import { systemClock } from "./clock";
 import { loadConfig, type Config } from "./config";
-import { openDatabase } from "./db/client";
 
 let config: Config;
 try {
@@ -14,19 +14,19 @@ try {
 }
 
 mkdirSync(dirname(resolve(config.databasePath)), { recursive: true });
-const { db, sqlite } = openDatabase(config.databasePath);
+const storage = openStorage(config.databasePath);
 
 // Chemins relatifs au dossier de travail (racine du repo, `/app` dans l'image) : identiques que le
 // serveur tourne depuis les sources ou depuis le bundle `dist/server/main.js`.
 const webRoot = config.nodeEnv === "production" ? resolve("dist/web") : undefined;
-const app = createApp({ db, clock: systemClock, webRoot });
+const app = createApp({ storage, clock: systemClock, webRoot });
 
 const server = Bun.serve({ port: config.port, fetch: app.fetch });
 console.log(`Maisonnée écoute sur ${server.url.href.replace(/\/$/, "")} (${config.nodeEnv})`);
 
 function shutdown() {
   void server.stop().finally(() => {
-    sqlite.close();
+    storage.close();
     process.exit(0);
   });
 }

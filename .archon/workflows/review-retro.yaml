@@ -1,5 +1,5 @@
 name: review-retro
-description: "Rétro de la boucle agentique (à lancer à la main, p. ex. chaque semaine) : métriques de tous les runs → ce que tu as attrapé et que les reviewers ont raté devient des exemples de calibration ; un finding récurrent (≥ 3 MR) devient une règle (CLAUDE.md) ou un test. Proposé en MR : tu décides."
+description: "Rétro de la boucle agentique (à lancer à la main, p. ex. chaque semaine) : métriques de tous les runs → ce que tu as attrapé et que les reviewers ont raté devient des exemples de calibration ; un finding récurrent (≥ 3 MR) devient une règle (AGENTS.md) ou un test. Proposé en MR : tu décides."
 provider: claude
 
 nodes:
@@ -30,7 +30,7 @@ nodes:
          un exemple court « ce qu'il fallait signaler → sévérité attendue → pourquoi ».
          Déduplique, garde au plus 30 exemples (les plus instructifs), en français.
       2. Règles — si une même CLASSE de finding apparaît dans ≥ 3 runs différents,
-         propose de la rendre déterministe : une ligne de règle dans CLAUDE.md (que
+         propose de la rendre déterministe : une ligne de règle dans AGENTS.md (que
          l'implémenteur lit AVANT d'écrire), ou mieux un test/contrôle automatique s'il
          est simple. N'invente pas de récurrence : cite les runs.
       3. Harnais — si metrics indique qu'une étape ne change jamais rien (p. ex.
@@ -44,7 +44,7 @@ nodes:
     timeout: 120000
     bash: |
       set -e
-      PATHS=$(ls -d docs/agents/review-calibration.md CLAUDE.md src 2>/dev/null || true)
+      PATHS=$(ls -d docs/agents/review-calibration.md AGENTS.md docs/coding-standards.md src 2>/dev/null || true)
       [ -n "$PATHS" ] && git add -A -- $PATHS
       if git diff --cached --quiet; then echo "rien à proposer"; exit 0; fi
       git commit -qm "docs(review): calibration et règles issues de la rétro"

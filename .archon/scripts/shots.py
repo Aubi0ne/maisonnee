@@ -7,12 +7,13 @@ Usage:
                                      PNG paths; else print NO_UI. Prints SHOTS_FAILED (+ log tail) on error.
   shots.py publish <artifacts_dir>   upload the PNGs to the orphan branch `shots` (path pr/<branch>/<sha>/)
                                      via the contents API and print a markdown gallery for the PR body.
-Env: BASE_BRANCH, SHOTS_UI_PATHS (regex, default ^(src/web/|docs/design/|index\\.html)).
+Env: BASE_BRANCH, SHOTS_UI_PATHS (regex, default ^(src/web/|src/modules/[^/]+/(web\\.tsx?|lib/web/)|docs/design/|index\\.html)).
 """
 import base64, json, os, re, subprocess, sys
 from pathlib import Path
 
-UI = re.compile(os.environ.get("SHOTS_UI_PATHS", r"^(src/web/|docs/design/|index\.html)"))
+UI = re.compile(os.environ.get(
+    "SHOTS_UI_PATHS", r"^(src/web/|src/modules/[^/]+/(web\.tsx?|lib/web/)|docs/design/|index\.html)"))
 
 
 def sh(*args, **kw):

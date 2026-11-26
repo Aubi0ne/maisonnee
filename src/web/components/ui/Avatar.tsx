@@ -31,7 +31,7 @@ type AvatarProps = {
   name: string;
   tint: MemberTint;
   /** Emoji choisi par le membre ; à défaut, ses initiales. */
-  emoji?: string;
+  emoji?: string | undefined;
   size?: AvatarSize;
   className?: string;
 };

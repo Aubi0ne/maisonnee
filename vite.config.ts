@@ -4,7 +4,7 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-const apiPort = process.env.PORT ?? "3000";
+const apiPort = process.env["PORT"] ?? "3000";
 
 export default defineConfig({
   plugins: [

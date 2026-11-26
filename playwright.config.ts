@@ -7,11 +7,11 @@ const iPhone = { ...devices["iPhone 15"], browserName: "chromium" as const };
 
 export default defineConfig({
   testDir: "e2e",
-  forbidOnly: !!process.env.CI,
+  forbidOnly: !!process.env["CI"],
   retries: 0,
-  reporter: process.env.CI ? "github" : "list",
+  reporter: process.env["CI"] ? "github" : "list",
   use: {
-    baseURL: process.env.BASE_URL,
+    baseURL: process.env["BASE_URL"],
     trace: "off",
   },
   projects: [

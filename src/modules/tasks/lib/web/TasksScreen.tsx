@@ -1,7 +1,7 @@
-import { ScreenContent } from "../../components/ui/AppShell";
-import { EmptyState } from "../../components/ui/EmptyState";
-import { LargeTitle } from "../../components/ui/LargeTitle";
-import { fr } from "../../lib/i18n/fr";
+import { ScreenContent } from "../../../../web/components/ui/AppShell";
+import { EmptyState } from "../../../../web/components/ui/EmptyState";
+import { LargeTitle } from "../../../../web/components/ui/LargeTitle";
+import { fr } from "../../../../web/lib/i18n/fr";
 
 export function TasksScreen() {
   const { title, empty } = fr.tasks;
