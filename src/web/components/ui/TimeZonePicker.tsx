@@ -1,7 +1,7 @@
 import { Check, ChevronRight, Search } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { fr } from "../../lib/i18n/fr";
-import { proposedTimeZone, searchTimeZones, timeZoneCity } from "../../lib/timeZones";
+import { proposedTimeZone, searchTimeZones, timeZoneCity } from "../../../modules/clock";
 import { ICON_STROKE_WIDTH } from "./icon";
 import { Sheet } from "./Sheet";
 

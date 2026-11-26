@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { proposedTimeZone, searchTimeZones } from "../timeZones";
+import { proposedTimeZone, searchTimeZones } from "../index";
 
 const zones = [
   "Africa/Sao_Tome",

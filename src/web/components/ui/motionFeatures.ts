@@ -2,4 +2,4 @@
 // `domAnimation` + glisser (Sheet) + animations de layout (`layoutId` du SegmentedControl).
 import { domMax } from "motion/react";
 
-export default domMax;
+export { domMax };

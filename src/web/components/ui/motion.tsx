@@ -1,7 +1,7 @@
 import { LazyMotion, MotionConfig, useReducedMotionConfig, type Transition } from "motion/react";
 import type { ReactNode } from "react";
 
-const loadFeatures = () => import("./motionFeatures").then((module) => module.default);
+const loadFeatures = () => import("./motionFeatures").then((module) => module.domMax);
 
 /** Ressort standard (DESIGN.md §2, Mouvement). */
 export const SPRING: Transition = { type: "spring", stiffness: 420, damping: 36 };

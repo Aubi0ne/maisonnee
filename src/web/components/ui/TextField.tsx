@@ -33,14 +33,9 @@ export function TextField({
   const helpId = `${id}-help`;
   const errorId = `${id}-error`;
   const counterId = `${id}-counter`;
-  const initial = props.value ?? props.defaultValue ?? "";
-  const [typedLength, setTypedLength] = useState(String(initial).length);
-  const length = props.value === undefined ? typedLength : String(props.value).length;
+  const [length, trackLength] = useLength(props.value, props.defaultValue);
   const counter = showCounter && maxLength !== undefined;
-  const describedBy =
-    [error ? errorId : null, help ? helpId : null, counter ? counterId : null]
-      .filter(Boolean)
-      .join(" ") || undefined;
+  const describedBy = joinIds(error && errorId, help && helpId, counter && counterId);
 
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
@@ -51,41 +46,75 @@ export function TextField({
         {...props}
         id={id}
         maxLength={maxLength}
-        aria-invalid={error ? true : undefined}
+        aria-invalid={Boolean(error) || undefined}
         aria-describedby={describedBy}
         onChange={(event) => {
-          setTypedLength(event.target.value.length);
+          trackLength(event.target.value);
           onChange?.(event);
         }}
         className="h-12 w-full rounded-field bg-surface-2 px-4 text-body text-label placeholder:text-label-3 aria-invalid:ring-2 aria-invalid:ring-late aria-invalid:ring-inset"
       />
-      {error ? (
-        <p id={errorId} className="flex items-start gap-1.5 px-1 text-footnote text-label">
-          <CircleAlert
-            aria-hidden="true"
-            className="mt-px size-4 shrink-0 text-late"
-            strokeWidth={ICON_STROKE_WIDTH}
-          />
-          {error}
+      {error ? <FieldError id={errorId} message={error} /> : null}
+      <FieldFooter
+        help={help}
+        helpId={helpId}
+        counter={counter && { id: counterId, length, max: maxLength }}
+      />
+    </div>
+  );
+}
+
+function FieldError({ id, message }: { id: string; message: string }) {
+  return (
+    <p id={id} className="flex items-start gap-1.5 px-1 text-footnote text-label">
+      <CircleAlert
+        aria-hidden="true"
+        className="mt-px size-4 shrink-0 text-late"
+        strokeWidth={ICON_STROKE_WIDTH}
+      />
+      {message}
+    </p>
+  );
+}
+
+type FieldFooterProps = {
+  help: string | undefined;
+  helpId: string;
+  counter: { id: string; length: number; max: number } | false;
+};
+
+/** Aide à gauche, compteur « n/max » à droite (lu « n caractères sur max »). */
+function FieldFooter({ help, helpId, counter }: FieldFooterProps) {
+  if (!help && !counter) return null;
+  return (
+    <div className="flex items-start gap-3 px-1 text-footnote text-label-2">
+      {help ? (
+        <p id={helpId} className="flex-1">
+          {help}
         </p>
       ) : null}
-      {help || counter ? (
-        <div className="flex items-start gap-3 px-1 text-footnote text-label-2">
-          {help ? (
-            <p id={helpId} className="flex-1">
-              {help}
-            </p>
-          ) : null}
-          {counter ? (
-            <p id={counterId} className="ml-auto shrink-0 tabular-nums">
-              <span aria-hidden="true">
-                {length}/{maxLength}
-              </span>
-              <span className="sr-only">{fr.field.counter(length, maxLength)}</span>
-            </p>
-          ) : null}
-        </div>
+      {counter ? (
+        <p id={counter.id} className="ml-auto shrink-0 tabular-nums">
+          <span aria-hidden="true">
+            {counter.length}/{counter.max}
+          </span>
+          <span className="sr-only">{fr.field.counter(counter.length, counter.max)}</span>
+        </p>
       ) : null}
     </div>
   );
+}
+
+type FieldValue = ComponentProps<"input">["value"];
+
+/** Longueur du texte : celle de `value` si le champ est contrôlé, sinon celle tapée. */
+function useLength(value: FieldValue, defaultValue: FieldValue) {
+  const [typed, setTyped] = useState(String(value ?? defaultValue ?? "").length);
+  const length = value === undefined ? typed : String(value).length;
+  return [length, (text: string) => setTyped(text.length)] as const;
+}
+
+/** Valeur d'`aria-describedby` : les ids présents, ou rien. */
+function joinIds(...ids: (string | false | undefined)[]): string | undefined {
+  return ids.filter(Boolean).join(" ") || undefined;
 }

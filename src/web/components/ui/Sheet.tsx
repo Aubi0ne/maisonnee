@@ -52,11 +52,13 @@ export function Sheet({ open, onOpenChange, ...panel }: SheetProps) {
   );
 }
 
+const DEFAULT_DETENTS: readonly SheetDetent[] = ["large"];
+
 type SheetPanelProps = Omit<SheetProps, "open" | "onOpenChange"> & { onClose: () => void };
 
 function SheetPanel({
   title,
-  detents = ["large"],
+  detents = DEFAULT_DETENTS,
   confirm,
   initialFocus,
   children,
