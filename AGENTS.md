@@ -33,7 +33,8 @@ OpenCode…) ; `CLAUDE.md` ne fait que l'importer.
 - Test d'abord, par l'interface publique ; pas de mock de nos modules ni de la base, pas de `sleep`,
   pas de `describe` ni de hooks (`createTestApp()` de `src/testing`).
 - Commiter directement : le pre-commit corrige lint et format et n'affiche que le reste. Ne jamais
-  lancer `bun run format` ou `oxlint --fix` à la main, ni assouplir une règle pour passer au vert.
+  lancer `bun run format` ou `oxlint --fix` à la main, ni `git commit --no-verify`, ni assouplir une
+  règle pour passer au vert.
 - UI : DESIGN.md (tokens, `components/ui`, états vide/chargement/erreur, clair + sombre, a11y AA) ;
   textes dans `src/web/lib/i18n/fr.ts` ; tout nouvel écran va dans `e2e/screens.ts`.
 - Pas de secret dans le repo ; config par variables d'environnement (`.env.example` à jour).

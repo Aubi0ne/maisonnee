@@ -106,6 +106,16 @@ test("témoin : un module correct ne déclenche aucune règle de seam ni de lint
 const SEAM_CANARIES: readonly (readonly [rule: string, file: string, content: string])[] = [
   ["src-layout", "src/domain/rules.ts", `import { z } from "zod";\nexport const s = z.string();\n`],
   [
+    "web-layout",
+    "src/web/features/today/TodayScreen.tsx",
+    `import { Button } from "../../components/ui/button";\nexport const TodayScreen = () => <Button label="x" />;\n`,
+  ],
+  [
+    "server-layout",
+    "src/server/routes/tasks.ts",
+    `import { Hono } from "hono";\nexport const tasks = new Hono();\n`,
+  ],
+  [
     "tests-in-tests-folders",
     "src/modules/tasks/rules.test.ts",
     `import { test } from "bun:test";\ntest("x", () => {});\n`,

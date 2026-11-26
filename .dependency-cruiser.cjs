@@ -37,6 +37,25 @@ module.exports = {
       to: {},
     },
     {
+      name: "web-layout",
+      comment:
+        "src/web/ = main.tsx, routes/ minces, design system components/ui/, lib/, styles/ : un écran de domaine vit dans src/modules/<domaine>/web.tsx (ADR 0012).",
+      severity: "error",
+      from: {
+        path: "^src/web/",
+        pathNot: "^src/web/(main\\.tsx$|routes/|components/ui/|lib/|styles/)",
+      },
+      to: {},
+    },
+    {
+      name: "server-layout",
+      comment:
+        "src/server/ = main.ts, app.ts (composition), config.ts et leurs tests : la logique d'un domaine vit dans src/modules/<domaine>/server.ts (ADR 0012).",
+      severity: "error",
+      from: { path: "^src/server/", pathNot: "^src/server/((main|app|config)\\.ts$|tests/)" },
+      to: {},
+    },
+    {
       name: "tests-in-tests-folders",
       comment: "Un fichier de test vit dans un dossier tests/ (privé à son module).",
       severity: "error",
