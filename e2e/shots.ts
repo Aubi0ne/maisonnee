@@ -33,7 +33,18 @@ for (const screen of screens) {
         await document.fonts.ready;
       });
 
-      await page.screenshot({ path: join(SHOTS_DIR, `${screen.name}-${theme}.png`) });
+      if (screen.fullPage) {
+        // Les éléments fixes (barre d'onglets) restent sinon à leur place dans la 1re fenêtre :
+        // on agrandit la fenêtre à la hauteur de la page pour qu'ils finissent tout en bas.
+        const height = await page.evaluate(() => document.documentElement.scrollHeight);
+        const viewport = page.viewportSize();
+        if (viewport) await page.setViewportSize({ width: viewport.width, height });
+      }
+
+      await page.screenshot({
+        path: join(SHOTS_DIR, `${screen.name}-${theme}.png`),
+        fullPage: screen.fullPage ?? false,
+      });
     });
   }
 }
