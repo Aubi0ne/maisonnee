@@ -19,6 +19,8 @@
   --radius-field: 10px;
   --radius-row: 14px;
   --radius-sheet: 22px;
+  --radius-segment: 9px;      /* piste du contrôle segmenté */
+  --radius-segment-pill: 7px; /* pastille du segment choisi (piste − 2 px de marge) */
   --hairline: 0.5px;
 
   /* Mouvement */
@@ -48,6 +50,12 @@
   --scrim: oklch(15% 0.01 270 / 0.32);
   --shadow-1: 0 1px 2px oklch(20% 0.02 270 / 0.06), 0 1px 1px oklch(20% 0.02 270 / 0.04);
   --shadow-sheet: 0 -8px 40px oklch(20% 0.02 270 / 0.18);
+
+  /* Contrôles : pastille du segment choisi, pastille d'interrupteur (blanche dans les deux thèmes) */
+  --segment-pill: var(--surface);
+  --shadow-segment: 0 2px 6px oklch(0% 0 0 / 0.1), 0 0 0 0.5px oklch(0% 0 0 / 0.04);
+  --switch-thumb: oklch(100% 0 0);
+  --shadow-thumb: 0 3px 8px oklch(0% 0 0 / 0.15), 0 1px 1px oklch(0% 0 0 / 0.16);
 
   /* Teintes membres (luminosité égale) */
   --member-1: oklch(62% 0.16 268); /* indigo */
@@ -83,6 +91,9 @@
     --scrim: oklch(0% 0 0 / 0.5);
     --shadow-1: none;
     --shadow-sheet: 0 -8px 40px oklch(0% 0 0 / 0.5);
+    --segment-pill: var(--surface-3);
+    --shadow-segment: none;
+    --shadow-thumb: none;
   }
 }
 
@@ -108,4 +119,7 @@
   --scrim: oklch(0% 0 0 / 0.5);
   --shadow-1: none;
   --shadow-sheet: 0 -8px 40px oklch(0% 0 0 / 0.5);
+  --segment-pill: var(--surface-3);
+  --shadow-segment: none;
+  --shadow-thumb: none;
 }

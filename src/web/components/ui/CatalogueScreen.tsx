@@ -7,6 +7,15 @@ import { LargeTitle } from "./LargeTitle";
 import { ListRow, ListSection } from "./ListSection";
 import { SkeletonList } from "./Skeleton";
 import { fr } from "../../lib/i18n/fr";
+import {
+  ConfirmSection,
+  FieldsSection,
+  SegmentedSection,
+  SheetSection,
+  SwitchesSection,
+  TimeZoneSection,
+  ToastSection,
+} from "./InteractiveSections";
 
 const t = fr.catalogue;
 const buttonVariants: readonly ButtonVariant[] = ["primary", "secondary", "plain", "destructive"];
@@ -82,6 +91,14 @@ export function CatalogueScreen() {
             </ListRow>
           ))}
         </ListSection>
+
+        <SheetSection />
+        <ToastSection />
+        <SegmentedSection />
+        <FieldsSection />
+        <SwitchesSection />
+        <TimeZoneSection />
+        <ConfirmSection />
 
         <section className="flex flex-col items-center gap-2">
           <h2 className="self-stretch px-4 text-footnote font-medium tracking-[0.02em] text-label-2 uppercase">

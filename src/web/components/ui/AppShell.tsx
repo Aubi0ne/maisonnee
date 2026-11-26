@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "../../lib/cn";
+import { Toaster } from "./Toast";
 
 type AppShellProps = {
   /** Barre d'onglets fixe en bas d'écran (`TabBar`). */
@@ -9,7 +10,8 @@ type AppShellProps = {
 
 /**
  * Coquille de l'app : fond `bg`, safe areas latérales, contenu dégagé sous la barre d'onglets fixe.
- * La safe area du haut est portée par `LargeTitle`, celle du bas par `TabBar`.
+ * La safe area du haut est portée par `LargeTitle`, celle du bas par `TabBar`. Monte la zone des
+ * toasts (`toast()`), au-dessus de la barre d'onglets.
  */
 export function AppShell({ tabBar, children }: AppShellProps) {
   return (
@@ -18,6 +20,7 @@ export function AppShell({ tabBar, children }: AppShellProps) {
         {children}
       </main>
       {tabBar}
+      <Toaster />
     </div>
   );
 }

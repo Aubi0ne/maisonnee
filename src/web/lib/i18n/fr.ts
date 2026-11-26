@@ -6,6 +6,24 @@ export const fr = {
   },
   common: {
     loading: "Chargement…",
+    cancel: "Annuler",
+    ok: "OK",
+    undo: "Annuler",
+  },
+  toast: {
+    region: "Notifications",
+  },
+  field: {
+    /** Compteur d'un champ limité : « 12/40 » affiché, phrase complète lue. */
+    counter: (length: number, max: number) => `${length} caractères sur ${max}`,
+  },
+  timeZone: {
+    label: "Fuseau horaire",
+    sheetTitle: "Fuseau horaire",
+    search: "Rechercher une ville",
+    listLabel: "Fuseaux horaires",
+    noResult: (query: string) => `Aucun fuseau ne correspond à « ${query} ».`,
+    noResultHint: "Essaie le nom d’une grande ville proche.",
   },
   tabs: {
     label: "Navigation principale",
@@ -67,6 +85,85 @@ export const fr = {
       listFooter: "Pied de section optionnel, en Footnote.",
       emptyState: "État vide",
       skeleton: "Chargement",
+      sheet: "Sheet",
+      sheetFooter: "Glisse la poignée vers le bas, touche le fond ou Échap pour fermer.",
+      toast: "Toast",
+      toastFooter: "5 s au-dessus des onglets ; un nouveau toast remplace le précédent.",
+      segmented: "Contrôle segmenté",
+      segmentedFooter: "Flèches du clavier pour changer de segment.",
+      fields: "Champs",
+      switches: "Interrupteurs",
+      switchesFooter: "Activé · désactivé · indisponible.",
+      timeZone: "Fuseau horaire",
+      timeZoneFooter: "Proposé : le fuseau de l’appareil, sinon Europe/Paris.",
+      confirm: "Dialogue de confirmation",
+    },
+    sheet: {
+      openMedium: "Ouvrir une sheet moyenne",
+      openLarge: "Ouvrir une grande sheet",
+      title: "Lessive",
+      confirm: "OK",
+      intro: "Une sheet porte tout ce qui est à un tap : détail, édition, choix.",
+      rows: [
+        { label: "Rythme", value: "Mer. · Dim." },
+        { label: "Délai max", value: "4 jours" },
+        { label: "Prochaine fois", value: "Mercredi" },
+      ],
+      saved: "Lessive enregistrée",
+    },
+    toast: {
+      task: "Lessive",
+      todo: "À faire",
+      done: "Validée",
+      validate: "Valider la lessive",
+      validated: "Lessive validée",
+      plain: "Afficher un toast simple",
+      plainMessage: "Rappel envoyé à Sam",
+    },
+    segmented: {
+      scopeLabel: "Portée",
+      scope: [
+        { value: "me", label: "Moi" },
+        { value: "household", label: "Foyer" },
+      ],
+      viewLabel: "Vue de l’agenda",
+      view: [
+        { value: "month", label: "Mois" },
+        { value: "week", label: "Semaine" },
+        { value: "day", label: "Jour" },
+      ],
+    },
+    fields: {
+      name: {
+        label: "Nom de la tâche",
+        placeholder: "Ex. Arroser les plantes",
+        help: "Visible par tout le foyer.",
+      },
+      error: {
+        label: "Prénom",
+        value: "",
+        error: "Indique un prénom pour que le foyer te reconnaisse.",
+      },
+      counter: {
+        label: "Raison",
+        value: "Les plantes du salon ont soif",
+        help: "Une phrase courte.",
+      },
+    },
+    switches: {
+      on: "Rappels du matin",
+      off: "Résumé du soir",
+      disabledOn: "Mode foyer (imposé par l’admin)",
+      disabledOff: "Heures calmes (bientôt)",
+    },
+    timeZoneId: "Identifiant IANA",
+    confirm: {
+      open: "Retirer Sam du foyer",
+      title: "Retirer Sam du foyer ?",
+      description:
+        "Sam ne pourra plus se connecter ; son nom restera dans l’historique. Une nouvelle invitation lui permettra de revenir.",
+      action: "Retirer Sam du foyer",
+      done: "Sam a été retiré du foyer",
     },
     button: {
       primary: "Valider",

@@ -49,8 +49,10 @@ Chiffres tabulaires (`font-variant-numeric: tabular-nums`) pour heures, compteur
 
 ### Espacement, formes, profondeur
 - Grille de 4 px ; marges d'écran 16 px (20 px ≥ 390 px de large) ; sections espacées de 24-32 px.
-- Rayons : 10 (champs, boutons), 14 (lignes groupées, cartes), 22 (sheets), complet (pastilles, avatars).
-- Ombres très légères en clair, aucune en sombre (élévation par la couleur de surface).
+- Rayons : 10 (champs, boutons), 14 (lignes groupées, cartes), 22 (sheets), 9 / 7 (piste et pastille
+  du contrôle segmenté), complet (pastilles, avatars).
+- Ombres très légères en clair, aucune en sombre (élévation par la couleur de surface) ; pastilles
+  de segment et d'interrupteur : tokens `shadow-segment` / `shadow-thumb`.
 - Matériaux : barre d'onglets et en-tête compact en `backdrop-filter: saturate(180%) blur(20px)`
   sur fond semi-transparent.
 

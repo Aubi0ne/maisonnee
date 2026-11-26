@@ -13,6 +13,8 @@ export default defineConfig({
   use: {
     baseURL: process.env["BASE_URL"],
     trace: "off",
+    // Fuseau de l'appareil fixé : la valeur proposée par le sélecteur de fuseau reste stable.
+    timezoneId: "Europe/Paris",
   },
   projects: [
     { name: "e2e", testMatch: /.*\.spec\.ts$/, use: iPhone },
