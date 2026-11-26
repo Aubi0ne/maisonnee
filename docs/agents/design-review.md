@@ -1,4 +1,4 @@
-# Revue de design (tickets qui touchent `src/web/`)
+# Revue de design (tickets qui touchent l'UI : `src/web/`, `src/modules/*/web.tsx`, `lib/web/`)
 
 Le workflow `ticket-to-pr` capture les écrans touchés (`bun run shots` → PNG iPhone 15, clair et
 sombre, données de démo) puis un relecteur **distinct** les ouvre (outil Read sur chaque PNG) et les

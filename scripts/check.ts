@@ -1,0 +1,17 @@
+// `bun run check` (ADR 0014) : la seule définition de « c'est vert », identique en local, dans les
+// workflows Archon (.archon/scripts/checks.sh) et en CI. Dernière ligne : RESULT: PASS | FAIL (…).
+import { adrStep } from "./lib/adr";
+import { command, runSteps } from "./lib/steps";
+
+const bin = (name: string) => `node_modules/.bin/${name}`;
+
+process.exit(
+  await runSteps([
+    command("lint", [bin("oxlint"), "--deny-warnings"], 5_000),
+    command("format", [bin("oxfmt"), "--check"], 5_000),
+    command("types", [bin("tsc"), "-p", "."], 15_000),
+    command("seams", ["bun", "run", "--silent", "seams"], 10_000),
+    { name: "adr", budgetMs: 5_000, run: () => adrStep() },
+    command("tests", ["bun", "test"], 60_000),
+  ]),
+);

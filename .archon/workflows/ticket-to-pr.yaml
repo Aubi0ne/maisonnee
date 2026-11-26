@@ -140,8 +140,9 @@ nodes:
       `fix` = correction, `refactor`/`test`/`chore` = rien de visible, `!` si cassant).
 
       Avant de committer : `.archon/scripts/checks.sh` (lint, format, types, tests) doit
-      être vert. Si tu touches `src/web/`, suis docs/design/DESIGN.md, les tokens et les
-      maquettes docs/design/mockups/*.png (une revue de design sur captures suit).
+      être vert. Si tu touches l'UI (`src/web/`, `src/modules/*/web.tsx`, `lib/web/`), suis
+      docs/design/DESIGN.md, les tokens et les maquettes docs/design/mockups/*.png (une
+      revue de design sur captures suit).
 
       Termine ta réponse par une section `## Décisions hors spec` : liste chaque
       choix que tu as dû faire parce que le ticket ne le précisait pas (ou
@@ -305,7 +306,7 @@ nodes:
             Report every finding worth fixing in `new_findings` (pure taste remarks
             are NOT findings). `previous` = [].
             - severity: blocking = must be fixed before merge (bug, unmet spec, test that
-              would not fail if the code were wrong, violation of CLAUDE.md);
+              would not fail if the code were wrong, violation of AGENTS.md or docs/coding-standards.md);
               minor = worth mentioning, does not block.
             - pre_existing: true if the finding is about code this branch did not change
               (`git diff $BASE_BRANCH...HEAD`) — listed in the PR, never blocks.

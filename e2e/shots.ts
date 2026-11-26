@@ -7,8 +7,10 @@ import type { Instance } from "../scripts/seed";
 import { THEME_STORAGE_KEY } from "../src/web/lib/theme";
 import { screens } from "./screens";
 
-const SHOTS_DIR = process.env.SHOTS_DIR ?? "test-results/shots";
-const baseUrls: Partial<Record<Instance, string>> = JSON.parse(process.env.SHOTS_BASE_URLS ?? "{}");
+const SHOTS_DIR = process.env["SHOTS_DIR"] ?? "test-results/shots";
+const baseUrls: Partial<Record<Instance, string>> = JSON.parse(
+  process.env["SHOTS_BASE_URLS"] ?? "{}",
+);
 
 for (const screen of screens) {
   for (const theme of ["light", "dark"] as const) {

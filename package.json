@@ -11,11 +11,13 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "typecheck": "tsc -p .",
+    "seams": "depcruise src scripts e2e --config .dependency-cruiser.cjs --output-type err",
     "test": "bun test",
-    "check": "bun run lint && bun run format:check && bun run typecheck && bun run test",
+    "check": "bun scripts/check.ts",
     "e2e": "bun run build && bun scripts/with-server.ts playwright test --project=e2e --trace off",
     "shots": "bun run build && bun scripts/shots.ts",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
@@ -32,6 +34,7 @@
     "@babel/core": "7.29.13",
     "@playwright/test": "1.65.1",
     "@rolldown/plugin-babel": "0.3.1",
+    "@swc/core": "1.16.22",
     "@tailwindcss/vite": "4.3.5",
     "@tanstack/router-plugin": "1.169.0",
     "@types/bun": "1.4.5",
@@ -39,6 +42,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
     "babel-plugin-react-compiler": "1.0.0",
+    "dependency-cruiser": "18.9.0",
     "drizzle-kit": "0.31.11",
     "git-cliff": "2.14.2",
     "oxfmt": "0.80.0",
