@@ -26,6 +26,8 @@
   --radius-field: var(--radius-field);
   --radius-row: var(--radius-row);
   --radius-sheet: var(--radius-sheet);
+  --radius-segment: var(--radius-segment);
+  --radius-segment-pill: var(--radius-segment-pill);
 
   --ease-out: var(--ease-out);
 
@@ -48,6 +50,8 @@
   --color-warn-soft: var(--warn-soft);
   --color-bar: var(--bar);
   --color-scrim: var(--scrim);
+  --color-segment-pill: var(--segment-pill);
+  --color-switch-thumb: var(--switch-thumb);
   --color-member-1: var(--member-1);
   --color-member-2: var(--member-2);
   --color-member-3: var(--member-3);
@@ -59,18 +63,8 @@
 
   --shadow-1: var(--shadow-1);
   --shadow-sheet: var(--shadow-sheet);
-}
-
-/* `dark:` suit le thème effectif : forcé par `data-theme`, sinon la préférence de l'appareil. */
-@custom-variant dark {
-  :root[data-theme="dark"] & {
-    @slot;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) & {
-      @slot;
-    }
-  }
+  --shadow-segment: var(--shadow-segment);
+  --shadow-thumb: var(--shadow-thumb);
 }
 
 /* Un thème forcé fixe aussi les contrôles natifs (barres de défilement, champs). */

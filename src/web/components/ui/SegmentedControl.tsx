@@ -56,7 +56,7 @@ export function SegmentedControl<T extends string>({
       role="radiogroup"
       aria-label={label}
       className={cn(
-        "grid auto-cols-fr grid-flow-col rounded-[9px] bg-surface-2 p-0.5 select-none",
+        "grid auto-cols-fr grid-flow-col rounded-segment bg-surface-2 p-0.5 select-none",
         className,
       )}
     >
@@ -75,14 +75,14 @@ export function SegmentedControl<T extends string>({
             onClick={() => onValueChange(option.value)}
             onKeyDown={(event) => handleKeyDown(event, index)}
             // Pastille de 32 px, cible tactile étendue à 44 px par le pseudo-élément.
-            className="relative h-8 rounded-[7px] text-subhead font-medium text-label after:absolute after:inset-x-0 after:-inset-y-1.5 aria-checked:font-semibold"
+            className="relative h-8 rounded-segment-pill text-subhead font-medium text-label after:absolute after:inset-x-0 after:-inset-y-1.5 aria-checked:font-semibold"
           >
             {checked ? (
               <m.span
                 layoutId={pillId}
                 transition={SPRING}
                 aria-hidden="true"
-                className="absolute inset-0 rounded-[7px] bg-surface shadow-[0_2px_6px_oklch(0%_0_0/0.1),0_0_0_0.5px_oklch(0%_0_0/0.04)] dark:bg-surface-3"
+                className="absolute inset-0 rounded-segment-pill bg-segment-pill shadow-segment"
               />
             ) : null}
             <span className="relative">{option.label}</span>
