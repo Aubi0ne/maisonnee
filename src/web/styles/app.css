@@ -61,6 +61,18 @@
   --shadow-sheet: var(--shadow-sheet);
 }
 
+/* `dark:` suit le thème effectif : forcé par `data-theme`, sinon la préférence de l'appareil. */
+@custom-variant dark {
+  :root[data-theme="dark"] & {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) & {
+      @slot;
+    }
+  }
+}
+
 /* Un thème forcé fixe aussi les contrôles natifs (barres de défilement, champs). */
 :root[data-theme="light"] {
   color-scheme: light;
@@ -88,6 +100,9 @@
 :root {
   --nav-bar-height: calc(--spacing(11) + env(safe-area-inset-top));
   --tab-bar-height: calc(--spacing(13.5) + max(env(safe-area-inset-bottom), --spacing(1.5)));
+  /* Sheets : le grand cran laisse voir le haut de l'écran (safe area comprise), le moyen ~ la moitié. */
+  --sheet-large-height: calc(100dvh - max(env(safe-area-inset-top) + --spacing(2), --spacing(14)));
+  --sheet-medium-height: min(56dvh, var(--sheet-large-height));
 }
 
 /* Matériau translucide (DESIGN.md §2) : barre d'onglets et en-tête compact. */

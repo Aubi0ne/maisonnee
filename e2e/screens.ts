@@ -1,7 +1,7 @@
 // Registre des écrans capturés par `bun run shots` (revue de design, docs/agents/design-review.md).
 // Un ticket UI n'a qu'à ajouter ses entrées ici : chaque écran est capturé en clair et en sombre
 // dans `$SHOTS_DIR/<nom>-light.png` et `$SHOTS_DIR/<nom>-dark.png`.
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { Instance } from "../scripts/seed";
 import { fr } from "../src/web/lib/i18n/fr";
 
@@ -26,6 +26,35 @@ export type Screen = {
 /** Attend le grand titre (h1) de l'écran. */
 const title = (name: string) => (page: Page) =>
   page.getByRole("heading", { level: 1, name }).waitFor();
+
+/**
+ * Clique sur le bouton d'ouverture, puis attend que l'élément ouvert soit posé : même position et
+ * opacité pleine sur plusieurs images consécutives (fin du ressort d'entrée).
+ */
+const openAndSettle = (button: string, opened: (page: Page) => Locator) => async (page: Page) => {
+  await title(fr.catalogue.title)(page);
+  await page.getByRole("button", { name: button }).click();
+  await opened(page).evaluate(
+    (element) =>
+      new Promise<void>((resolve) => {
+        let last = "";
+        let stableFrames = 0;
+        const tick = () => {
+          const box = element.getBoundingClientRect();
+          let opacity = 1;
+          for (let node: Element | null = element; node; node = node.parentElement) {
+            opacity *= Number(getComputedStyle(node).opacity);
+          }
+          const key = `${box.x},${box.y},${box.width},${box.height},${opacity}`;
+          stableFrames = key === last && opacity === 1 ? stableFrames + 1 : 0;
+          last = key;
+          if (stableFrames >= 5) resolve();
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
+};
 
 export const screens: readonly Screen[] = [
   { name: "aujourdhui", path: "/", instance: "demo", auth: "none", prepare: title(fr.today.title) },
@@ -57,5 +86,25 @@ export const screens: readonly Screen[] = [
     auth: "none",
     fullPage: true,
     prepare: title(fr.catalogue.title),
+  },
+  {
+    name: "catalogue-sheet",
+    path: "/_catalogue",
+    instance: "demo",
+    auth: "none",
+    prepare: openAndSettle(fr.catalogue.sheet.openMedium, (page) =>
+      page.getByRole("dialog", { name: fr.catalogue.sheet.title }),
+    ),
+  },
+  {
+    name: "catalogue-toast",
+    path: "/_catalogue",
+    instance: "demo",
+    auth: "none",
+    prepare: openAndSettle(fr.catalogue.toast.validate, (page) =>
+      page
+        .getByRole("status", { name: fr.toast.region })
+        .getByRole("button", { name: fr.common.undo }),
+    ),
   },
 ];
