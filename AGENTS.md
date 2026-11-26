@@ -23,11 +23,11 @@ OpenCode…) ; `CLAUDE.md` ne fait que l'importer.
   entiers.
 
 ## Commandes
-- `bun install` (active aussi le pre-commit) · `bun run dev` · `bun run build`.
-- `bun run check` : lint, format, types, seams, ADR, tests ; dernière ligne `RESULT: PASS|FAIL (…)`.
-  C'est ce qu'exigent la CI et les workflows Archon.
-- `bun test <chemin>` pour un retour rapide · `bun run seams` (frontières) · `bun run e2e` ·
-  `bun run shots` · `bun run db:generate` (ne jamais éditer une migration mergée).
+- `just ci-setup` / `bun install` (active aussi le pre-commit) · `bun run dev` · `bun run build`.
+- `just check` (`bun run check`) : lint, format, types, seams, ADR, tests ; dernière ligne `RESULT: PASS|FAIL (…)`.
+- `just check-changed` : retour rapide sur les fichiers modifiés · `just guard` : garde-fous transverses vs `main`.
+- `just verify` (skill `/verify`) : `bun run e2e` + captures `bun run shots` dans `$VERIFY_ARTIFACTS_DIR`.
+- `bun test <chemin>` · `bun run seams` (frontières) · `bun run e2e` · `bun run shots` · `bun run db:generate` (ne jamais éditer une migration mergée).
 
 ## Règles
 - Test d'abord, par l'interface publique ; pas de mock de nos modules ni de la base, pas de `sleep`,
