@@ -64,35 +64,60 @@ test.describe("Sheet", () => {
 
   test("se ferme en la glissant vers le bas au-delà de 30 % de sa hauteur", async ({ page }) => {
     await openSheet(page);
-    const grabber = sheet(page).locator('[data-slot="sheet-grabber"]');
-    await expect(grabber).toBeInViewport();
-    // Attend que l'entrée en ressort soit posée avant de saisir la poignée.
-    await expect(async () => {
-      const before = await sheet(page).boundingBox();
-      await page.waitForFunction(() => new Promise((r) => requestAnimationFrame(() => r(true))));
-      expect(await sheet(page).boundingBox()).toEqual(before);
-    }).toPass();
-    const box = await sheet(page).boundingBox();
-    if (!box) throw new Error("sheet sans boîte");
-    const x = box.x + box.width / 2;
-    const y = box.y + 10;
+    const box = await settledBox(page);
 
     // Petit glisser (10 %) lent : la sheet revient en place.
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x, y + box.height * 0.1, { steps: 12 });
-    await page.mouse.up();
+    await drag(page, box, 0.1);
     await expect(sheet(page)).toBeVisible();
     await expect.poll(async () => (await sheet(page).boundingBox())?.y).toBeCloseTo(box.y, 0);
 
-    // Grand glisser (50 %) lent : elle se ferme.
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x, y + box.height * 0.5, { steps: 20 });
-    await page.mouse.up();
+    // Glisser de 50 % lent : elle se ferme.
+    await drag(page, box, 0.5);
+    await expect(sheet(page)).toBeHidden();
+  });
+
+  test("passe au grand cran vers le haut, puis se ferme dès 30 % vers le bas", async ({ page }) => {
+    await openSheet(page);
+    await expect(sheet(page)).toHaveAttribute("data-detent", "medium");
+    const medium = await settledBox(page);
+
+    await drag(page, medium, -0.3);
+    await expect(sheet(page)).toHaveAttribute("data-detent", "large");
+    // Grand cran posé : la hauteur a fini de croître.
+    await expect.poll(async () => (await settledBox(page)).height).toBeGreaterThan(medium.height);
+    const large = await settledBox(page);
+
+    await drag(page, large, 0.4);
+
     await expect(sheet(page)).toBeHidden();
   });
 });
+
+/** Boîte de la sheet une fois l'entrée en ressort posée (même position sur deux images). */
+async function settledBox(page: Page) {
+  await expect(async () => {
+    const before = await sheet(page).boundingBox();
+    await page.waitForFunction(() => new Promise((r) => requestAnimationFrame(() => r(true))));
+    expect(await sheet(page).boundingBox()).toEqual(before);
+  }).toPass();
+  const box = await sheet(page).boundingBox();
+  if (!box) throw new Error("sheet sans boîte");
+  return box;
+}
+
+/** Glisse lentement la poignée d'une part `ratio` de la hauteur de la sheet (> 0 : vers le bas). */
+async function drag(
+  page: Page,
+  box: { x: number; y: number; width: number; height: number },
+  ratio: number,
+) {
+  const x = box.x + box.width / 2;
+  const y = box.y + 10;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + box.height * ratio, { steps: 20 });
+  await page.mouse.up();
+}
 
 test.describe("Toast", () => {
   test("« Annuler » déclenche l'action du toast puis le ferme", async ({ page }) => {

@@ -9,10 +9,8 @@ import { REDUCED_FADE, SPRING, useReducedMotionPreference } from "./motion";
 /** Cran de la sheet : moyen (environ la moitié de l'écran) ou grand (presque plein écran). */
 export type SheetDetent = "medium" | "large";
 
-/** Glisser vers le bas au-delà de cette part de la hauteur ferme la sheet (ou la rabaisse). */
+/** Glisser vers le bas au-delà de cette part de la hauteur ferme la sheet, quel que soit son cran. */
 const DISMISS_RATIO = 0.3;
-/** Au-delà de cette part, la sheet se ferme même depuis le grand cran. */
-const FULL_DISMISS_RATIO = 0.6;
 /** Vitesse (px/s) d'un lancer qui vaut un glisser complet. */
 const FLICK_VELOCITY = 600;
 /** Glisser vers le haut de plus de cette distance (px) passe au grand cran. */
@@ -40,7 +38,8 @@ type SheetProps = {
 /**
  * Bottom sheet modale (style iOS) : poignée, « Annuler » · titre · « OK » en haut, fond assombri,
  * entrée en ressort. Se ferme par « Annuler », Échap, un tap sur le fond ou en la glissant vers le
- * bas (30 % de sa hauteur ou un lancer) ; vers le haut, elle passe du cran moyen au grand.
+ * bas (30 % de sa hauteur ou un lancer, depuis n'importe quel cran) ; vers le haut, elle passe du
+ * cran moyen au grand.
  * Focus piégé dedans puis rendu à l'élément d'origine (Base UI Dialog).
  */
 export function Sheet({ open, onOpenChange, ...panel }: SheetProps) {
@@ -75,9 +74,7 @@ function SheetPanel({
   function handleDragEnd(_event: PointerEvent, { offset, velocity }: PanInfo) {
     const height = popupRef.current?.offsetHeight ?? window.innerHeight;
     if (offset.y > height * DISMISS_RATIO || velocity.y > FLICK_VELOCITY) {
-      const lowerable = detent === "large" && detents.includes("medium");
-      if (lowerable && offset.y < height * FULL_DISMISS_RATIO) setDetent("medium");
-      else onClose();
+      onClose();
     } else if (
       (offset.y < -EXPAND_OFFSET || velocity.y < -FLICK_VELOCITY) &&
       detent === "medium" &&
