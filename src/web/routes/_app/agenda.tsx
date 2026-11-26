@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { AgendaScreen } from "../../features/agenda/AgendaScreen";
+import { AgendaScreen } from "../../../modules/agenda/web";
 
 export const Route = createFileRoute("/_app/agenda")({
   component: AgendaScreen,
