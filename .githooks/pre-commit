@@ -5,5 +5,7 @@ if ! command -v bun >/dev/null 2>&1; then
   echo "pre-commit : bun introuvable, vérifications sautées (la CI les refera)." >&2
   exit 0
 fi
-[ -x node_modules/.bin/oxlint ] || bun install --frozen-lockfile >/dev/null 2>&1
+# Dépendances à jour (quelques ms si rien ne change) : un checkout ancien n'a pas forcément
+# les outils des vérifications (dependency-cruiser…).
+bun install --frozen-lockfile >/dev/null 2>&1
 exec bun scripts/pre-commit.ts
