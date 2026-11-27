@@ -1,0 +1,117 @@
+/**
+ * Foyer et membres : règles pures partagées serveur + web (spec §4, GLOSSARY : Foyer, Membre,
+ * Teinte). Aucune I/O ; l'accès au stockage vit dans `server.ts`.
+ */
+import { z } from "zod";
+
+export type HouseholdId = string & { readonly __brand: "HouseholdId" };
+export type MemberId = string & { readonly __brand: "MemberId" };
+
+export type Role = "admin" | "member";
+/** Teinte du membre dans son foyer (`--member-1` … `--member-8`). */
+export type Tint = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+
+export const MEMBER_NAME_MAX = 30;
+export const HOUSEHOLD_NAME_MAX = 60;
+const TINTS: readonly Tint[] = [1, 2, 3, 4, 5, 6, 7, 8];
+
+export type NameCheck =
+  | { readonly ok: true; readonly name: string }
+  | { readonly ok: false; readonly reason: "empty" | "too_long" | "taken" };
+
+const sameName = (a: string, b: string) =>
+  a.trim().toLocaleLowerCase("fr") === b.trim().toLocaleLowerCase("fr");
+
+function checkLength(raw: string, max: number): NameCheck {
+  const name = raw.trim();
+  if (name.length === 0) return { ok: false, reason: "empty" };
+  if (Array.from(name).length > max) return { ok: false, reason: "too_long" };
+  return { ok: true, name };
+}
+
+/**
+ * Nom d'un membre : 1 à 30 caractères après `trim`, unique sans tenir compte de la casse parmi les
+ * membres **actifs** (`activeNames` : les anciens membres n'y figurent pas).
+ */
+export function validateMemberName(raw: string, activeNames: readonly string[]): NameCheck {
+  const checked = checkLength(raw, MEMBER_NAME_MAX);
+  if (!checked.ok) return checked;
+  if (activeNames.some((other) => sameName(other, checked.name))) {
+    return { ok: false, reason: "taken" };
+  }
+  return checked;
+}
+
+/** Nom du foyer : 1 à 60 caractères après `trim`. */
+export function validateHouseholdName(raw: string): NameCheck {
+  return checkLength(raw, HOUSEHOLD_NAME_MAX);
+}
+
+/** La première teinte libre parmi 1 à 8 ; `undefined` si les huit sont prises. */
+export function firstFreeTint(used: readonly Tint[]): Tint | undefined {
+  return TINTS.find((tint) => !used.includes(tint));
+}
+
+/** Identifiant de fuseau IANA reconnu par la plateforme. */
+export function validateTimeZone(zone: string): boolean {
+  if (zone.length === 0) return false;
+  try {
+    return new Intl.DateTimeFormat("en", { timeZone: zone }).resolvedOptions().timeZone.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export type CreateHouseholdFailure =
+  | "invalid_household_name"
+  | "invalid_member_name"
+  | "invalid_time_zone";
+
+/**
+ * Valide la création d'un foyer : le foyer n'existe pas encore, donc aucun nom de membre à éviter
+ * et la première teinte (1) est libre pour son admin.
+ */
+export function validateNewHousehold(
+  input: CreateHouseholdInput,
+):
+  | {
+      readonly ok: true;
+      readonly householdName: string;
+      readonly memberName: string;
+      readonly timeZone: string;
+    }
+  | { readonly ok: false; readonly reason: CreateHouseholdFailure } {
+  const householdName = validateHouseholdName(input.householdName);
+  if (!householdName.ok) return { ok: false, reason: "invalid_household_name" };
+  const memberName = validateMemberName(input.memberName, []);
+  if (!memberName.ok) return { ok: false, reason: "invalid_member_name" };
+  if (!validateTimeZone(input.timeZone)) return { ok: false, reason: "invalid_time_zone" };
+  return {
+    ok: true,
+    householdName: householdName.name,
+    memberName: memberName.name,
+    timeZone: input.timeZone,
+  };
+}
+
+/** Corps de la création d'un foyer (l'admin est celui qui le crée). */
+export const CreateHouseholdInput = z.object({
+  householdName: z.string(),
+  memberName: z.string(),
+  timeZone: z.string(),
+});
+export type CreateHouseholdInput = z.infer<typeof CreateHouseholdInput>;
+
+/** Un membre tel que le voient les écrans. */
+export type MemberView = {
+  readonly id: string;
+  readonly name: string;
+  readonly role: Role;
+  readonly tint: Tint;
+  /** Initiales pour l'instant ; l'emoji choisi arrive avec le profil (T6). */
+  readonly avatar: { readonly kind: "initials" };
+};
+
+export type HouseholdView = { readonly name: string; readonly timeZone: string };
+
+export type Me = { readonly member: MemberView; readonly household: HouseholdView };

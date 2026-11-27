@@ -6,10 +6,15 @@ import { join } from "node:path";
 import type { Instance } from "../scripts/seed";
 import { THEME_STORAGE_KEY } from "../src/web/lib/theme";
 import { screens } from "./screens";
+import { setSessionCookie } from "./session";
 
 const SHOTS_DIR = process.env["SHOTS_DIR"] ?? "test-results/shots";
 const baseUrls: Partial<Record<Instance, string>> = JSON.parse(
   process.env["SHOTS_BASE_URLS"] ?? "{}",
+);
+
+const sessions: Partial<Record<Instance, string>> = JSON.parse(
+  process.env["SHOTS_SESSIONS"] ?? "{}",
 );
 
 for (const screen of screens) {
@@ -20,6 +25,13 @@ for (const screen of screens) {
         throw new Error(
           `Aucun serveur pour l'instance « ${screen.instance} » : lancer \`bun run shots\`.`,
         );
+      }
+      if (screen.auth === "alex") {
+        const token = sessions[screen.instance];
+        if (!token) {
+          throw new Error(`Aucune session d'Alex pour l'instance « ${screen.instance} ».`);
+        }
+        await setSessionCookie(page, token, baseUrl);
       }
       await page.emulateMedia({ colorScheme: theme });
       await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), {

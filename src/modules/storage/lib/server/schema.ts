@@ -1,4 +1,75 @@
-// Schéma Drizzle unique (source de `bun run db:generate`). Volontairement vide : les tables métier
-// arrivent avec leurs tickets (foyer, membres… à partir de T4), chacune avec sa section de stockage.
-// oxlint-disable-next-line unicorn/require-module-specifiers -- retiré avec la première table
-export {};
+// Schéma Drizzle unique (source de `bun run db:generate`, ADR 0003). Instants en ISO-8601 UTC ;
+// chaque table métier porte `household_id`.
+import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+export const households = sqliteTable("households", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  timeZone: text("time_zone").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const members = sqliteTable(
+  "members",
+  {
+    id: text("id").primaryKey(),
+    householdId: text("household_id")
+      .notNull()
+      .references(() => households.id),
+    name: text("name").notNull(),
+    role: text("role", { enum: ["admin", "member"] }).notNull(),
+    tint: integer("tint").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [index("members_household_idx").on(table.householdId)],
+);
+
+export const passkeys = sqliteTable(
+  "passkeys",
+  {
+    /** Identifiant de credential WebAuthn (base64url). */
+    id: text("id").primaryKey(),
+    householdId: text("household_id")
+      .notNull()
+      .references(() => households.id),
+    memberId: text("member_id")
+      .notNull()
+      .references(() => members.id),
+    publicKey: text("public_key").notNull(),
+    counter: integer("counter").notNull(),
+    /** Tableau JSON de transports (`internal`, `hybrid`…). */
+    transports: text("transports").notNull(),
+    deviceName: text("device_name").notNull(),
+    createdAt: text("created_at").notNull(),
+    lastUsedAt: text("last_used_at"),
+  },
+  (table) => [index("passkeys_member_idx").on(table.memberId)],
+);
+
+export const sessions = sqliteTable(
+  "sessions",
+  {
+    /** SHA-256 (hex) du jeton de 32 octets : le jeton lui-même n'est jamais stocké. */
+    tokenHash: text("token_hash").primaryKey(),
+    householdId: text("household_id")
+      .notNull()
+      .references(() => households.id),
+    memberId: text("member_id")
+      .notNull()
+      .references(() => members.id),
+    createdAt: text("created_at").notNull(),
+    extendedAt: text("extended_at").notNull(),
+    expiresAt: text("expires_at").notNull(),
+  },
+  (table) => [index("sessions_member_idx").on(table.memberId)],
+);
+
+/** Challenges WebAuthn : usage unique, expiration courte. */
+export const challenges = sqliteTable("challenges", {
+  id: text("id").primaryKey(),
+  kind: text("kind", { enum: ["registration", "authentication"] }).notNull(),
+  challenge: text("challenge").notNull(),
+  /** Données validées au début de la cérémonie (JSON), reprises à sa vérification. */
+  payload: text("payload"),
+  expiresAt: text("expires_at").notNull(),
+});

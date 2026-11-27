@@ -58,11 +58,63 @@ export const fr = {
   },
   household: {
     title: "Foyer",
-    empty: {
-      emoji: "🏡",
-      title: "Ton foyer prend forme",
-      description: "Les membres et la répartition de la charge apparaîtront ici.",
+    nameLabel: "Foyer",
+    memberSection: "Toi",
+    role: { admin: "Admin", member: "Membre" },
+    logout: "Se déconnecter",
+    loggingOut: "Déconnexion…",
+    logoutFailed: "La déconnexion n’a pas abouti. Réessaie dans un instant.",
+  },
+  welcome: {
+    title: "Bienvenue",
+    tagline: "Les tâches du foyer, sans en porter la charge à deux.",
+    createHousehold: "Créer mon foyer",
+    signIn: "Se connecter",
+    joinHint: "Pour rejoindre un foyer, demande une invitation",
+    unavailable: "Impossible de joindre le serveur pour l’instant.",
+    retry: "Réessayer",
+  },
+  createHousehold: {
+    title: "Créer mon foyer",
+    intro: "Un foyer, un prénom, et une passkey pour te reconnaître : pas de mot de passe.",
+    householdName: {
+      label: "Nom du foyer",
+      placeholder: "Ex. La maison des Martin",
     },
+    memberName: {
+      label: "Ton prénom",
+      placeholder: "Ex. Alex",
+      help: "Visible par les autres membres du foyer.",
+    },
+    timeZoneFooter: "Les jours et les heures calmes suivent ce fuseau.",
+    submit: "Créer ma passkey",
+    submitting: "Création…",
+    errors: {
+      householdNameEmpty: "Donne un nom à ton foyer.",
+      householdNameTooLong: "Ce nom est un peu long : 60 caractères au plus.",
+      memberNameEmpty: "Indique un prénom pour que le foyer te reconnaisse.",
+      memberNameTooLong: "Ce prénom est un peu long : 30 caractères au plus.",
+      timeZone: "Ce fuseau n’est pas reconnu. Choisis-en un dans la liste.",
+      cancelled:
+        "La création de la passkey a été interrompue. Rien n’est perdu : tu peux réessayer quand tu veux.",
+      failed: "Ça n’a pas pu aboutir pour l’instant. Réessaie dans un instant.",
+    },
+  },
+  login: {
+    title: "Connexion",
+    intro:
+      "Ton appareil te reconnaît grâce à ta passkey : pas besoin de te souvenir de quoi que ce soit.",
+    autofillLabel: "Passkey enregistrée",
+    autofillHelp: "Touche ce champ pour choisir une passkey proposée par ton appareil.",
+    signIn: "Se connecter avec une passkey",
+    signingIn: "Connexion…",
+    retry: "Réessayer",
+    cancelled:
+      "La connexion a été interrompue. Rien n’est perdu : tu peux réessayer quand tu veux.",
+    unknownPasskey:
+      "Cette passkey n’est pas connue sur ce foyer. Essaie-en une autre, ou demande une invitation.",
+    failed: "Ça n’a pas pu aboutir pour l’instant. Réessaie dans un instant.",
+    back: "Retour",
   },
   badge: {
     auto: "Déclenchement auto : l’app y pense",

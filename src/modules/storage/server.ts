@@ -4,11 +4,27 @@
  * leur intersection. Seul ce module importe `bun:sqlite` et `drizzle-orm` (règle de seam).
  */
 import { openDatabase } from "./lib/server/database";
+import { authSection, type AuthSection } from "./lib/server/sections/auth";
 import { healthSection, type HealthSection } from "./lib/server/sections/health";
+import { householdSection, type HouseholdSection } from "./lib/server/sections/household";
 
+export type {
+  AuthSection,
+  ChallengeKind,
+  StoredPasskey,
+  StoredSession,
+} from "./lib/server/sections/auth";
 export type { HealthSection } from "./lib/server/sections/health";
+export type {
+  CreatedHousehold,
+  HouseholdSection,
+  NewHousehold,
+  NewPasskey,
+  StoredHousehold,
+  StoredMember,
+} from "./lib/server/sections/household";
 
-export type Storage = HealthSection;
+export type Storage = HealthSection & HouseholdSection & AuthSection;
 
 export type OpenedStorage = Storage & {
   /** Ferme la base : toute opération ultérieure échoue. */
@@ -20,6 +36,8 @@ export function openStorage(path: string): OpenedStorage {
   const { db, sqlite } = openDatabase(path);
   return {
     ...healthSection(db),
+    ...householdSection(db),
+    ...authSection(db),
     close: () => sqlite.close(),
   };
 }

@@ -19,7 +19,13 @@ const storage = openStorage(config.databasePath);
 // Chemins relatifs au dossier de travail (racine du repo, `/app` dans l'image) : identiques que le
 // serveur tourne depuis les sources ou depuis le bundle `dist/server/main.js`.
 const webRoot = config.nodeEnv === "production" ? resolve("dist/web") : undefined;
-const app = createApp({ storage, clock: systemClock, webRoot });
+const app = createApp({
+  storage,
+  clock: systemClock,
+  rpId: config.rpId,
+  origin: config.origin,
+  webRoot,
+});
 
 const server = Bun.serve({ port: config.port, fetch: app.fetch });
 console.log(`Maisonnée écoute sur ${server.url.href.replace(/\/$/, "")} (${config.nodeEnv})`);

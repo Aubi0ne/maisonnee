@@ -1,5 +1,9 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { fr } from "../src/web/lib/i18n/fr";
+import { demoBaseUrl, signedInTest as test } from "./session";
+
+// Sous la garde de session : le navigateur est connecté comme Alex sur l'instance `demo`.
+test.use({ baseURL: demoBaseUrl });
 
 const t = fr.catalogue;
 
