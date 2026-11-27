@@ -13,11 +13,19 @@ export type Instance = "demo" | "empty";
 
 export type SeedContext = { storage: Storage; clock: Clock };
 
+/** Ce qu'un seeder rend observable au script appelant. */
+export type SeedOutput = {
+  /** Jeton de session (cookie `__Host-session`) du membre de démo Alex. */
+  sessionToken?: string;
+};
+
 /** Ajoute du contenu de démo en appelant les fonctions du serveur. */
-export type Seeder = (ctx: SeedContext) => void | Promise<void>;
+export type Seeder = (ctx: SeedContext) => SeedOutput | void | Promise<SeedOutput | void>;
 
 export type TempDatabase = {
   path: string;
+  /** Jeton de session d'Alex (instance `demo` seulement). */
+  sessionToken?: string | undefined;
   /** Supprime la base et son dossier temporaire ; idempotent. */
   cleanup: () => void;
 };
@@ -43,11 +51,15 @@ export async function createTempDatabase({
   const dir = mkdtempSync(join(tmpdir(), `maisonnee-${instance}-`));
   const cleanup = () => rmSync(dir, { recursive: true, force: true });
   const path = join(dir, "maisonnee.db");
+  let sessionToken: string | undefined;
   try {
     const storage = openStorage(path);
     try {
       if (instance === "demo") {
-        for (const seed of seeders) await seed({ storage, clock });
+        for (const seed of seeders) {
+          const output = await seed({ storage, clock });
+          sessionToken ??= output?.sessionToken;
+        }
       }
     } finally {
       storage.close();
@@ -56,5 +68,5 @@ export async function createTempDatabase({
     cleanup();
     throw error;
   }
-  return { path, cleanup };
+  return { path, cleanup, sessionToken };
 }

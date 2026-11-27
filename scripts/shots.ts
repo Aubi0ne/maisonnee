@@ -20,9 +20,11 @@ try {
   if (duplicate) throw new Error(`Écran déclaré deux fois dans e2e/screens.ts : ${duplicate}`);
 
   const baseUrls: Partial<Record<Instance, string>> = {};
+  const sessions: Partial<Record<Instance, string>> = {};
   for (const instance of new Set(screens.map((s) => s.instance))) {
     const database = await createTempDatabase({ instance });
     cleanup.add(database.cleanup);
+    if (database.sessionToken) sessions[instance] = database.sessionToken;
     const server = await startServer(database.path);
     cleanup.add(server.stop);
     baseUrls[instance] = server.baseUrl;
@@ -32,7 +34,12 @@ try {
   const playwright = Bun.spawn(
     ["bunx", "playwright", "test", "--project=shots", "--trace", "off"],
     {
-      env: { ...process.env, SHOTS_DIR: shotsDir, SHOTS_BASE_URLS: JSON.stringify(baseUrls) },
+      env: {
+        ...process.env,
+        SHOTS_DIR: shotsDir,
+        SHOTS_BASE_URLS: JSON.stringify(baseUrls),
+        SHOTS_SESSIONS: JSON.stringify(sessions),
+      },
       stdio: ["inherit", "inherit", "inherit"],
     },
   );

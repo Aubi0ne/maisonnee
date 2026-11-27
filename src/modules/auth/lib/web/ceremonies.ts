@@ -1,0 +1,91 @@
+import {
+  startAuthentication,
+  startRegistration,
+  type PublicKeyCredentialCreationOptionsJSON,
+  type PublicKeyCredentialRequestOptionsJSON,
+} from "@simplewebauthn/browser";
+import { api } from "../../../../web/lib/api";
+import type { CreateHouseholdFailure, CreateHouseholdInput, Me } from "../../../household";
+
+export type CreateHouseholdOutcome =
+  | { readonly ok: true; readonly me: Me }
+  | {
+      readonly ok: false;
+      readonly reason: CreateHouseholdFailure | "household_exists" | "cancelled" | "failed";
+    };
+
+export type SignInOutcome =
+  | { readonly ok: true; readonly me: Me }
+  | { readonly ok: false; readonly reason: "unknown_passkey" | "cancelled" | "failed" | "aborted" };
+
+/** Une cérémonie WebAuthn annulée ou refusée par la personne (ou relancée par une autre). */
+function ceremonyFailure(error: unknown): "cancelled" | "aborted" {
+  const name = error instanceof Error ? error.name : "";
+  const code = typeof error === "object" && error !== null && "code" in error ? error.code : "";
+  return name === "AbortError" || code === "ERROR_CEREMONY_ABORTED" ? "aborted" : "cancelled";
+}
+
+/** Crée le foyer : options, passkey de l'appareil, puis vérification (le serveur ouvre la session). */
+export async function createHouseholdWithPasskey(
+  input: CreateHouseholdInput,
+): Promise<CreateHouseholdOutcome> {
+  const optionsRes = await api.household.register.options.$post({ json: input });
+  if (optionsRes.status === 409) return { ok: false, reason: "household_exists" };
+  if (optionsRes.status === 400) {
+    const { error } = await optionsRes.json();
+    return { ok: false, reason: error === "invalid_input" ? "failed" : error };
+  }
+  if (!optionsRes.ok) return { ok: false, reason: "failed" };
+  const { challengeId, options } = await optionsRes.json();
+
+  let response;
+  try {
+    response = await startRegistration({
+      optionsJSON: options as unknown as PublicKeyCredentialCreationOptionsJSON,
+    });
+  } catch {
+    return { ok: false, reason: "cancelled" };
+  }
+
+  const verifyRes = await api.household.register.verify.$post({ json: { challengeId, response } });
+  if (verifyRes.status === 409) return { ok: false, reason: "household_exists" };
+  if (!verifyRes.ok) return { ok: false, reason: "failed" };
+  return { ok: true, me: (await verifyRes.json()).me };
+}
+
+/**
+ * Connexion sans identifiant. `autofill` ouvre la cérémonie en médiation conditionnelle (la passkey
+ * est proposée par le champ `username webauthn`) ; sinon c'est le geste explicite du bouton.
+ */
+export async function signInWithPasskey({
+  autofill,
+}: {
+  autofill: boolean;
+}): Promise<SignInOutcome> {
+  const optionsRes = await api.auth.login.options.$post({ json: {} });
+  if (!optionsRes.ok) return { ok: false, reason: "failed" };
+  const { challengeId, options } = await optionsRes.json();
+
+  let response;
+  try {
+    response = await startAuthentication({
+      optionsJSON: options as unknown as PublicKeyCredentialRequestOptionsJSON,
+      useBrowserAutofill: autofill,
+    });
+  } catch (error) {
+    return { ok: false, reason: ceremonyFailure(error) };
+  }
+
+  const verifyRes = await api.auth.login.verify.$post({ json: { challengeId, response } });
+  if (verifyRes.status === 401) {
+    const { error } = await verifyRes.json();
+    return { ok: false, reason: error === "unknown_passkey" ? "unknown_passkey" : "failed" };
+  }
+  if (!verifyRes.ok) return { ok: false, reason: "failed" };
+  return { ok: true, me: (await verifyRes.json()).me };
+}
+
+export async function logout(): Promise<boolean> {
+  const res = await api.auth.logout.$post();
+  return res.ok;
+}

@@ -10,6 +10,9 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as BienvenueRouteImport } from './routes/bienvenue'
+import { Route as ConnexionRouteImport } from './routes/connexion'
+import { Route as CreerFoyerRouteImport } from './routes/creer-foyer'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppCatalogueRouteImport } from './routes/_app/[_]catalogue'
 import { Route as AppAgendaRouteImport } from './routes/_app/agenda'
@@ -18,6 +21,21 @@ import { Route as AppTachesRouteImport } from './routes/_app/taches'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BienvenueRoute = BienvenueRouteImport.update({
+  id: '/bienvenue',
+  path: '/bienvenue',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConnexionRoute = ConnexionRouteImport.update({
+  id: '/connexion',
+  path: '/connexion',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CreerFoyerRoute = CreerFoyerRouteImport.update({
+  id: '/creer-foyer',
+  path: '/creer-foyer',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -48,12 +66,18 @@ const AppTachesRoute = AppTachesRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/bienvenue': typeof BienvenueRoute
+  '/connexion': typeof ConnexionRoute
+  '/creer-foyer': typeof CreerFoyerRoute
   '/_catalogue': typeof AppCatalogueRoute
   '/agenda': typeof AppAgendaRoute
   '/foyer': typeof AppFoyerRoute
   '/taches': typeof AppTachesRoute
 }
 export interface FileRoutesByTo {
+  '/bienvenue': typeof BienvenueRoute
+  '/connexion': typeof ConnexionRoute
+  '/creer-foyer': typeof CreerFoyerRoute
   '/_catalogue': typeof AppCatalogueRoute
   '/agenda': typeof AppAgendaRoute
   '/foyer': typeof AppFoyerRoute
@@ -63,6 +87,9 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
+  '/bienvenue': typeof BienvenueRoute
+  '/connexion': typeof ConnexionRoute
+  '/creer-foyer': typeof CreerFoyerRoute
   '/_app/_catalogue': typeof AppCatalogueRoute
   '/_app/agenda': typeof AppAgendaRoute
   '/_app/foyer': typeof AppFoyerRoute
@@ -71,12 +98,31 @@ export interface FileRoutesById {
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/_catalogue' | '/agenda' | '/foyer' | '/taches'
+  fullPaths:
+    | '/'
+    | '/bienvenue'
+    | '/connexion'
+    | '/creer-foyer'
+    | '/_catalogue'
+    | '/agenda'
+    | '/foyer'
+    | '/taches'
   fileRoutesByTo: FileRoutesByTo
-  to: '/_catalogue' | '/agenda' | '/foyer' | '/taches' | '/'
+  to:
+    | '/bienvenue'
+    | '/connexion'
+    | '/creer-foyer'
+    | '/_catalogue'
+    | '/agenda'
+    | '/foyer'
+    | '/taches'
+    | '/'
   id:
     | '__root__'
     | '/_app'
+    | '/bienvenue'
+    | '/connexion'
+    | '/creer-foyer'
     | '/_app/_catalogue'
     | '/_app/agenda'
     | '/_app/foyer'
@@ -86,6 +132,9 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
+  BienvenueRoute: typeof BienvenueRoute
+  ConnexionRoute: typeof ConnexionRoute
+  CreerFoyerRoute: typeof CreerFoyerRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -95,6 +144,27 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bienvenue': {
+      id: '/bienvenue'
+      path: '/bienvenue'
+      fullPath: '/bienvenue'
+      preLoaderRoute: typeof BienvenueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/connexion': {
+      id: '/connexion'
+      path: '/connexion'
+      fullPath: '/connexion'
+      preLoaderRoute: typeof ConnexionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/creer-foyer': {
+      id: '/creer-foyer'
+      path: '/creer-foyer'
+      fullPath: '/creer-foyer'
+      preLoaderRoute: typeof CreerFoyerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/': {
@@ -155,6 +225,9 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
+  BienvenueRoute: BienvenueRoute,
+  ConnexionRoute: ConnexionRoute,
+  CreerFoyerRoute: CreerFoyerRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

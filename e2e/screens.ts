@@ -5,9 +5,9 @@ import type { Locator, Page } from "@playwright/test";
 import type { Instance } from "../scripts/seed";
 import { fr } from "../src/web/lib/i18n/fr";
 
-/** Session injectée avant la capture. `none` seulement pour l'instant : le cookie d'un membre du
- * seed sera branché par T4. */
-export type ScreenAuth = "none";
+/** Session injectée avant la capture : `none` (non connecté) ou le cookie `__Host-session` d'Alex,
+ * membre du seed de l'instance `demo`, sans passer par WebAuthn. */
+export type ScreenAuth = "none" | "alex";
 
 export type Screen = {
   /** Nom de fichier : `<name>-<thème>.png` (unique). */
@@ -57,33 +57,58 @@ const openAndSettle = (button: string, opened: (page: Page) => Locator) => async
 };
 
 export const screens: readonly Screen[] = [
-  { name: "aujourdhui", path: "/", instance: "demo", auth: "none", prepare: title(fr.today.title) },
+  {
+    name: "bienvenue",
+    path: "/bienvenue",
+    instance: "demo",
+    auth: "none",
+    prepare: async (page) => {
+      await title(fr.welcome.title)(page);
+      await page.getByRole("link", { name: fr.welcome.signIn }).waitFor();
+    },
+  },
+  {
+    name: "creer-foyer",
+    path: "/creer-foyer",
+    instance: "empty",
+    auth: "none",
+    fullPage: true,
+    prepare: title(fr.createHousehold.title),
+  },
+  {
+    name: "connexion",
+    path: "/connexion",
+    instance: "demo",
+    auth: "none",
+    prepare: title(fr.login.title),
+  },
+  { name: "aujourdhui", path: "/", instance: "demo", auth: "alex", prepare: title(fr.today.title) },
   {
     name: "taches",
     path: "/taches",
     instance: "demo",
-    auth: "none",
+    auth: "alex",
     prepare: title(fr.tasks.title),
   },
   {
     name: "agenda",
     path: "/agenda",
     instance: "demo",
-    auth: "none",
+    auth: "alex",
     prepare: title(fr.agenda.title),
   },
   {
     name: "foyer",
     path: "/foyer",
     instance: "demo",
-    auth: "none",
+    auth: "alex",
     prepare: title(fr.household.title),
   },
   {
     name: "catalogue",
     path: "/_catalogue",
     instance: "demo",
-    auth: "none",
+    auth: "alex",
     fullPage: true,
     prepare: title(fr.catalogue.title),
   },
@@ -91,7 +116,7 @@ export const screens: readonly Screen[] = [
     name: "catalogue-sheet",
     path: "/_catalogue",
     instance: "demo",
-    auth: "none",
+    auth: "alex",
     prepare: openAndSettle(fr.catalogue.sheet.openMedium, (page) =>
       page.getByRole("dialog", { name: fr.catalogue.sheet.title }),
     ),
@@ -100,7 +125,7 @@ export const screens: readonly Screen[] = [
     name: "catalogue-toast",
     path: "/_catalogue",
     instance: "demo",
-    auth: "none",
+    auth: "alex",
     prepare: openAndSettle(fr.catalogue.toast.validate, (page) =>
       page
         .getByRole("status", { name: fr.toast.region })

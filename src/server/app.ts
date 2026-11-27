@@ -1,21 +1,30 @@
 import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
+import { authRoutes, originGuard } from "../modules/auth/server";
 import type { Clock } from "../modules/clock";
 import type { Storage } from "../modules/storage/server";
 
 export type AppDeps = {
   readonly storage: Storage;
   readonly clock: Clock;
+  /** Identifiant de la partie de confiance WebAuthn (`RP_ID`). */
+  readonly rpId: string;
+  /** Origine exacte de l'app (`ORIGIN`) : WebAuthn et garde CSRF. */
+  readonly origin: string;
   /** Dossier de la PWA buildée (`dist/web`) à servir hors `/api` ; absent en dev (Vite s'en charge). */
   readonly webRoot?: string | undefined;
 };
 
-function apiRoutes({ storage }: AppDeps) {
-  return new Hono().get("/health", (c) =>
-    storage.isAvailable()
-      ? c.json({ status: "ok", db: "ok" } as const, 200)
-      : c.json({ status: "error", db: "error" } as const, 503),
-  );
+function apiRoutes(deps: AppDeps) {
+  const { storage, origin } = deps;
+  return new Hono()
+    .use(originGuard(origin))
+    .get("/health", (c) =>
+      storage.isAvailable()
+        ? c.json({ status: "ok", db: "ok" } as const, 200)
+        : c.json({ status: "error", db: "error" } as const, 503),
+    )
+    .route("/", authRoutes(deps));
 }
 
 /**
