@@ -126,17 +126,85 @@ function resolveSession(c: Context, { storage, clock }: AuthDeps) {
   return { memberId: session.memberId, tokenHash };
 }
 
+// Formes JSON produites par `@simplewebauthn/browser` (types du paquet) : le point d'entrée décrit
+// les champs utiles à la vérification. `clientExtensionResults` est accepté comme une valeur opaque
+// puis normalisé : le serveur ne lit aucune extension client.
+const Base64Url = z.string().min(1);
+const AuthenticatorAttachment = z.enum(["cross-platform", "platform"]);
+
+const RegistrationResponse = z
+  .object({
+    id: Base64Url,
+    rawId: Base64Url,
+    response: z.object({
+      clientDataJSON: Base64Url,
+      attestationObject: Base64Url,
+      authenticatorData: Base64Url.optional(),
+      transports: z.array(z.string()).optional(),
+      publicKeyAlgorithm: z.number().optional(),
+      publicKey: Base64Url.optional(),
+    }),
+    authenticatorAttachment: AuthenticatorAttachment.optional(),
+    clientExtensionResults: z.unknown(),
+    type: z.literal("public-key"),
+  })
+  .transform((value): RegistrationResponseJSON => ({
+    id: value.id,
+    rawId: value.rawId,
+    response: {
+      clientDataJSON: value.response.clientDataJSON,
+      attestationObject: value.response.attestationObject,
+      ...(value.response.authenticatorData === undefined
+        ? {}
+        : { authenticatorData: value.response.authenticatorData }),
+      ...(value.response.transports === undefined ? {} : { transports: value.response.transports }),
+      ...(value.response.publicKeyAlgorithm === undefined
+        ? {}
+        : { publicKeyAlgorithm: value.response.publicKeyAlgorithm }),
+      ...(value.response.publicKey === undefined ? {} : { publicKey: value.response.publicKey }),
+    },
+    clientExtensionResults: {},
+    ...(value.authenticatorAttachment === undefined
+      ? {}
+      : { authenticatorAttachment: value.authenticatorAttachment }),
+    type: value.type,
+  }));
+const AuthenticationResponse = z
+  .object({
+    id: Base64Url,
+    rawId: Base64Url,
+    response: z.object({
+      clientDataJSON: Base64Url,
+      authenticatorData: Base64Url,
+      signature: Base64Url,
+      userHandle: Base64Url.optional(),
+    }),
+    authenticatorAttachment: AuthenticatorAttachment.optional(),
+    clientExtensionResults: z.unknown(),
+    type: z.literal("public-key"),
+  })
+  .transform((value): AuthenticationResponseJSON => ({
+    id: value.id,
+    rawId: value.rawId,
+    response: {
+      clientDataJSON: value.response.clientDataJSON,
+      authenticatorData: value.response.authenticatorData,
+      signature: value.response.signature,
+      ...(value.response.userHandle === undefined ? {} : { userHandle: value.response.userHandle }),
+    },
+    clientExtensionResults: {},
+    ...(value.authenticatorAttachment === undefined
+      ? {}
+      : { authenticatorAttachment: value.authenticatorAttachment }),
+    type: value.type,
+  }));
 const RegistrationVerifyBody = z.object({
   challengeId: z.string().min(1),
-  response: z.custom<RegistrationResponseJSON>(
-    (value) => typeof value === "object" && value !== null,
-  ),
+  response: RegistrationResponse,
 });
 const LoginVerifyBody = z.object({
   challengeId: z.string().min(1),
-  response: z.custom<AuthenticationResponseJSON>(
-    (value) => typeof value === "object" && value !== null,
-  ),
+  response: AuthenticationResponse,
 });
 
 /** Valide le corps JSON avec un schéma Zod : 400 `invalid_input` sinon. */
@@ -253,8 +321,7 @@ export function authRoutes(deps: AuthDeps) {
       const now = clock();
       const stored = storage.consumeChallenge(challengeId, "authentication", now);
       if (!stored) return c.json({ error: "challenge_invalid" } as const, 401);
-      const passkey =
-        typeof response.id === "string" ? storage.findPasskey(response.id) : undefined;
+      const passkey = storage.findPasskey(response.id);
       if (!passkey) return c.json({ error: "unknown_passkey" } as const, 401);
 
       const verification = await verifyAuthenticationResponse({

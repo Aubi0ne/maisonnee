@@ -41,6 +41,14 @@ test("créer son foyer, se déconnecter, se reconnecter par passkey, puis une se
   await expect(heading(fr.createHousehold.title)).toBeVisible();
   await page.getByLabel(fr.createHousehold.householdName.label).fill("La maison des Martin");
   await page.getByLabel(fr.createHousehold.memberName.label).fill("Alex");
+
+  // Panne réseau : message calme, bouton réactivé, puis nouvel essai réussi.
+  await page.route("**/api/household/register/options", (route) => route.abort());
+  await page.getByRole("button", { name: fr.createHousehold.submit }).click();
+  await expect(page.getByRole("alert")).toHaveText(fr.createHousehold.errors.failed);
+  await expect(page.getByRole("button", { name: fr.createHousehold.submit })).toBeEnabled();
+  await page.unroute("**/api/household/register/options");
+
   await page.getByRole("button", { name: fr.createHousehold.submit }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/");
   await expect(heading(fr.today.title)).toBeVisible();

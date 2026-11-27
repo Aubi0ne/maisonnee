@@ -50,9 +50,6 @@ export type HouseholdSection = {
   readonly findMember: (
     memberId: string,
   ) => { readonly member: StoredMember; readonly household: StoredHousehold } | undefined;
-  /** Noms des membres actifs du foyer (pour l'unicité des noms). */
-  readonly activeMemberNames: (householdId: string) => readonly string[];
-  readonly usedTints: (householdId: string) => readonly Tint[];
 };
 
 const toTint = (value: number) => value as Tint;
@@ -129,21 +126,5 @@ export function householdSection(db: Db): HouseholdSection {
         },
       };
     },
-
-    activeMemberNames: (householdId) =>
-      db
-        .select({ name: members.name })
-        .from(members)
-        .where(eq(members.householdId, householdId))
-        .all()
-        .map((row) => row.name),
-
-    usedTints: (householdId) =>
-      db
-        .select({ tint: members.tint })
-        .from(members)
-        .where(eq(members.householdId, householdId))
-        .all()
-        .map((row) => toTint(row.tint)),
   };
 }

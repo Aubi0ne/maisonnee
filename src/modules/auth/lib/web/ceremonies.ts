@@ -25,64 +25,79 @@ function ceremonyFailure(error: unknown): "cancelled" | "aborted" {
   return name === "AbortError" || code === "ERROR_CEREMONY_ABORTED" ? "aborted" : "cancelled";
 }
 
-/** Crée le foyer : options, passkey de l'appareil, puis vérification (le serveur ouvre la session). */
+/**
+ * Crée le foyer : options, passkey de l'appareil, puis vérification (le serveur ouvre la session).
+ * Un échec réseau (fetch rejeté) devient une issue « failed » : l'écran affiche un message et
+ * laisse réessayer, au lieu de rester bloqué en chargement.
+ */
 export async function createHouseholdWithPasskey(
   input: CreateHouseholdInput,
 ): Promise<CreateHouseholdOutcome> {
-  const optionsRes = await api.household.register.options.$post({ json: input });
-  if (optionsRes.status === 409) return { ok: false, reason: "household_exists" };
-  if (optionsRes.status === 400) {
-    const { error } = await optionsRes.json();
-    return { ok: false, reason: error === "invalid_input" ? "failed" : error };
-  }
-  if (!optionsRes.ok) return { ok: false, reason: "failed" };
-  const { challengeId, options } = await optionsRes.json();
-
-  let response;
   try {
-    response = await startRegistration({
-      optionsJSON: options as unknown as PublicKeyCredentialCreationOptionsJSON,
-    });
-  } catch {
-    return { ok: false, reason: "cancelled" };
-  }
+    const optionsRes = await api.household.register.options.$post({ json: input });
+    if (optionsRes.status === 409) return { ok: false, reason: "household_exists" };
+    if (optionsRes.status === 400) {
+      const { error } = await optionsRes.json();
+      return { ok: false, reason: error === "invalid_input" ? "failed" : error };
+    }
+    if (!optionsRes.ok) return { ok: false, reason: "failed" };
+    const { challengeId, options } = await optionsRes.json();
 
-  const verifyRes = await api.household.register.verify.$post({ json: { challengeId, response } });
-  if (verifyRes.status === 409) return { ok: false, reason: "household_exists" };
-  if (!verifyRes.ok) return { ok: false, reason: "failed" };
-  return { ok: true, me: (await verifyRes.json()).me };
+    let response;
+    try {
+      response = await startRegistration({
+        optionsJSON: options as unknown as PublicKeyCredentialCreationOptionsJSON,
+      });
+    } catch {
+      return { ok: false, reason: "cancelled" };
+    }
+
+    const verifyRes = await api.household.register.verify.$post({
+      json: { challengeId, response },
+    });
+    if (verifyRes.status === 409) return { ok: false, reason: "household_exists" };
+    if (!verifyRes.ok) return { ok: false, reason: "failed" };
+    return { ok: true, me: (await verifyRes.json()).me };
+  } catch {
+    return { ok: false, reason: "failed" };
+  }
 }
 
 /**
  * Connexion sans identifiant. `autofill` ouvre la cérémonie en médiation conditionnelle (la passkey
  * est proposée par le champ `username webauthn`) ; sinon c'est le geste explicite du bouton.
+ * Un échec réseau devient « failed » : l'écran affiche un message et laisse réessayer.
  */
 export async function signInWithPasskey({
   autofill,
 }: {
   autofill: boolean;
 }): Promise<SignInOutcome> {
-  const optionsRes = await api.auth.login.options.$post({ json: {} });
-  if (!optionsRes.ok) return { ok: false, reason: "failed" };
-  const { challengeId, options } = await optionsRes.json();
-
-  let response;
   try {
-    response = await startAuthentication({
-      optionsJSON: options as unknown as PublicKeyCredentialRequestOptionsJSON,
-      useBrowserAutofill: autofill,
-    });
-  } catch (error) {
-    return { ok: false, reason: ceremonyFailure(error) };
-  }
+    const optionsRes = await api.auth.login.options.$post({ json: {} });
+    if (!optionsRes.ok) return { ok: false, reason: "failed" };
+    const { challengeId, options } = await optionsRes.json();
 
-  const verifyRes = await api.auth.login.verify.$post({ json: { challengeId, response } });
-  if (verifyRes.status === 401) {
-    const { error } = await verifyRes.json();
-    return { ok: false, reason: error === "unknown_passkey" ? "unknown_passkey" : "failed" };
+    let response;
+    try {
+      response = await startAuthentication({
+        optionsJSON: options as unknown as PublicKeyCredentialRequestOptionsJSON,
+        useBrowserAutofill: autofill,
+      });
+    } catch (error) {
+      return { ok: false, reason: ceremonyFailure(error) };
+    }
+
+    const verifyRes = await api.auth.login.verify.$post({ json: { challengeId, response } });
+    if (verifyRes.status === 401) {
+      const { error } = await verifyRes.json();
+      return { ok: false, reason: error === "unknown_passkey" ? "unknown_passkey" : "failed" };
+    }
+    if (!verifyRes.ok) return { ok: false, reason: "failed" };
+    return { ok: true, me: (await verifyRes.json()).me };
+  } catch {
+    return { ok: false, reason: "failed" };
   }
-  if (!verifyRes.ok) return { ok: false, reason: "failed" };
-  return { ok: true, me: (await verifyRes.json()).me };
 }
 
 export async function logout(): Promise<boolean> {

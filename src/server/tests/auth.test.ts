@@ -129,6 +129,78 @@ test("un challenge expire au bout de 5 minutes", async () => {
   expect(res.status).toBe(401);
 });
 
+test("une réponse WebAuthn mal formée est refusée en 400 avant de toucher au challenge", async () => {
+  const t = createTestApp();
+  const malformed: readonly (readonly [string, unknown])[] = [
+    ["/api/household/register/verify", { challengeId: "inconnu", response: {} }],
+    [
+      "/api/household/register/verify",
+      {
+        challengeId: "inconnu",
+        response: {
+          id: "id",
+          rawId: "id",
+          clientExtensionResults: {},
+          type: "public-key",
+          response: { clientDataJSON: "e30" },
+        },
+      },
+    ],
+    ["/api/auth/login/verify", { challengeId: "inconnu", response: { id: "id" } }],
+    [
+      "/api/auth/login/verify",
+      {
+        challengeId: "inconnu",
+        response: {
+          id: "id",
+          rawId: "id",
+          clientExtensionResults: {},
+          type: "bogus",
+          response: { clientDataJSON: "e30", authenticatorData: "e30", signature: "e30" },
+        },
+      },
+    ],
+  ];
+
+  for (const [path, json] of malformed) {
+    const res = await t.send(path, { method: "POST", json });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "invalid_input" });
+  }
+});
+
+test("une réponse WebAuthn bien formée mais sans challenge reste une erreur de challenge", async () => {
+  const t = createTestApp();
+  const registration = {
+    id: "id",
+    rawId: "id",
+    clientExtensionResults: {},
+    type: "public-key",
+    response: { clientDataJSON: "e30", attestationObject: "e30" },
+  };
+  const authentication = {
+    id: "id",
+    rawId: "id",
+    clientExtensionResults: {},
+    type: "public-key",
+    response: { clientDataJSON: "e30", authenticatorData: "e30", signature: "e30" },
+  };
+
+  const reg = await t.send("/api/household/register/verify", {
+    method: "POST",
+    json: { challengeId: "inconnu", response: registration },
+  });
+  expect(reg.status).toBe(400);
+  expect(await reg.json()).toEqual({ error: "challenge_invalid" });
+
+  const login = await t.send("/api/auth/login/verify", {
+    method: "POST",
+    json: { challengeId: "inconnu", response: authentication },
+  });
+  expect(login.status).toBe(401);
+  expect(await login.json()).toEqual({ error: "challenge_invalid" });
+});
+
 test("les options exigent une passkey découvrable avec vérification de la personne", async () => {
   const t = createTestApp();
 
