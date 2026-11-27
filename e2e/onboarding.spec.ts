@@ -72,7 +72,7 @@ test("créer son foyer, se déconnecter, se reconnecter par passkey, puis une se
   await expect(page).toHaveURL((url) => url.pathname === "/bienvenue");
 
   // Reconnexion sans identifiant par l'autoremplissage (médiation conditionnelle) : l'authentificateur
-  // virtuel répond tout seul, sans geste de l'utilisateur.
+  // virtuel répond tout seul, sans geste.
   await page.getByRole("link", { name: fr.welcome.signIn }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/");
   await expect(page.getByRole("img", { name: "Alex" })).toBeVisible();

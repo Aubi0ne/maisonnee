@@ -129,7 +129,7 @@ test("un challenge expire au bout de 5 minutes", async () => {
   expect(res.status).toBe(401);
 });
 
-test("les options exigent une passkey découvrable avec vérification de l'utilisateur", async () => {
+test("les options exigent une passkey découvrable avec vérification de la personne", async () => {
   const t = createTestApp();
 
   const registration = (await (

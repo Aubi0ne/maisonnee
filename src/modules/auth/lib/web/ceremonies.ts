@@ -18,7 +18,7 @@ export type SignInOutcome =
   | { readonly ok: true; readonly me: Me }
   | { readonly ok: false; readonly reason: "unknown_passkey" | "cancelled" | "failed" | "aborted" };
 
-/** Une cérémonie WebAuthn annulée ou refusée par l'utilisateur (ou relancée par une autre). */
+/** Une cérémonie WebAuthn annulée ou refusée par la personne (ou relancée par une autre). */
 function ceremonyFailure(error: unknown): "cancelled" | "aborted" {
   const name = error instanceof Error ? error.name : "";
   const code = typeof error === "object" && error !== null && "code" in error ? error.code : "";

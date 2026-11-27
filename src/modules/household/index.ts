@@ -30,7 +30,7 @@ function checkLength(raw: string, max: number): NameCheck {
 }
 
 /**
- * Nom d'un membre : 1 à 30 caractères après `trim`, unique sans tenir compte de la casse parmi les
+ * Nom d'un membre : 1 à 30 caractères après `trim`, unique sans distinguer majuscules et minuscules parmi les
  * membres **actifs** (`activeNames` : les anciens membres n'y figurent pas).
  */
 export function validateMemberName(raw: string, activeNames: readonly string[]): NameCheck {
@@ -71,9 +71,7 @@ export type CreateHouseholdFailure =
  * Valide la création d'un foyer : le foyer n'existe pas encore, donc aucun nom de membre à éviter
  * et la première teinte (1) est libre pour son admin.
  */
-export function validateNewHousehold(
-  input: CreateHouseholdInput,
-):
+export function validateNewHousehold(input: CreateHouseholdInput):
   | {
       readonly ok: true;
       readonly householdName: string;
@@ -108,7 +106,7 @@ export type MemberView = {
   readonly name: string;
   readonly role: Role;
   readonly tint: Tint;
-  /** Initiales pour l'instant ; l'emoji choisi arrive avec le profil (T6). */
+  /** Initiales pour l'instant ; l'emoji choisi arrive avec le ticket T6. */
   readonly avatar: { readonly kind: "initials" };
 };
 

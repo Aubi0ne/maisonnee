@@ -17,7 +17,7 @@ test("un nom de membre vide ou de plus de 30 caractères est refusé", () => {
   expect(validateMemberName(` ${"a".repeat(30)} `, [])).toEqual({ ok: true, name: "a".repeat(30) });
 });
 
-test("un nom de membre déjà pris par un membre actif est refusé sans tenir compte de la casse", () => {
+test("un nom de membre déjà pris par un membre actif est refusé sans distinguer la casse", () => {
   expect(validateMemberName("alex", ["Sam", "Alex"])).toEqual({ ok: false, reason: "taken" });
   expect(validateMemberName(" ÉLODIE ", ["élodie"])).toEqual({ ok: false, reason: "taken" });
   expect(validateMemberName("Alexandre", ["Alex"])).toEqual({ ok: true, name: "Alexandre" });
