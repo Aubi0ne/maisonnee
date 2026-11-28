@@ -44,7 +44,12 @@ export type TestApp = {
 /** À appeler dans un test : la base temporaire est fermée et supprimée quand le test se termine. */
 export function createTestApp({
   now = TEST_NOW,
-}: { readonly now?: Temporal.Instant } = {}): TestApp {
+  webRoot,
+}: {
+  readonly now?: Temporal.Instant;
+  /** Dossier de la PWA buildée à servir hors `/api` (comme en production). */
+  readonly webRoot?: string;
+} = {}): TestApp {
   const dir = mkdtempSync(join(tmpdir(), "maisonnee-test-"));
   const storage = openStorage(join(dir, "test.db"));
   let current = now;
@@ -53,7 +58,7 @@ export function createTestApp({
     storage.close();
     rmSync(dir, { recursive: true, force: true });
   });
-  const app = createApp({ storage, clock, rpId: TEST_RP_ID, origin: TEST_ORIGIN });
+  const app = createApp({ storage, clock, rpId: TEST_RP_ID, origin: TEST_ORIGIN, webRoot });
 
   return {
     app,
