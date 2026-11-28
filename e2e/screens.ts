@@ -82,6 +82,14 @@ export const screens: readonly Screen[] = [
     auth: "none",
     prepare: title(fr.login.title),
   },
+  // Variante iOS : l'iPhone 15 de Playwright porte le user-agent de Safari.
+  {
+    name: "installer",
+    path: "/installer",
+    instance: "demo",
+    auth: "alex",
+    prepare: title(fr.install.title),
+  },
   { name: "aujourdhui", path: "/", instance: "demo", auth: "alex", prepare: title(fr.today.title) },
   {
     name: "taches",

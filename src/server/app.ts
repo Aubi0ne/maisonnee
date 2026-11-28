@@ -27,6 +27,11 @@ function apiRoutes(deps: AppDeps) {
     .route("/", authRoutes(deps));
 }
 
+/** Un chemin d'asset (`/assets/…` ou segment final avec extension), pas une route de la PWA. */
+function isFilePath(path: string): boolean {
+  return path.startsWith("/assets/") || /\.[^/]+$/.test(path);
+}
+
 /**
  * Application Hono : API sous `/api` (routes des modules, ADR 0012) et, si `webRoot` est fourni,
  * la PWA (fallback SPA).
@@ -38,7 +43,20 @@ export function createApp(deps: AppDeps) {
   app.all("/api/*", (c) => c.json({ error: "not_found" } as const, 404));
 
   if (deps.webRoot) {
-    app.use("*", serveStatic({ root: deps.webRoot }));
+    app.use(
+      "*",
+      serveStatic({
+        root: deps.webRoot,
+        // Le navigateur doit revalider le service worker à chaque chargement : c'est ainsi qu'une
+        // nouvelle version du shell est détectée.
+        onFound: (path, c) => {
+          if (path.endsWith("/sw.js")) c.header("Cache-Control", "no-cache");
+        },
+      }),
+    );
+    // Seuls les chemins de navigation retombent sur le shell : un asset introuvable doit échouer
+    // (404), sinon le navigateur ou le service worker prendrait du HTML pour un script.
+    app.get("*", (c, next) => (isFilePath(c.req.path) ? c.notFound() : next()));
     app.get("*", serveStatic({ root: deps.webRoot, path: "index.html" }));
   }
 

@@ -116,6 +116,25 @@ export const fr = {
     failed: "Ça n’a pas pu aboutir pour l’instant. Réessaie dans un instant.",
     back: "Retour",
   },
+  install: {
+    title: "Installer Maisonnée",
+    intro: "Garde Maisonnée sur ton écran d’accueil : elle s’ouvre comme n’importe quelle app.",
+    later: "Passer",
+    install: "Installer",
+    installing: "Installation…",
+    continue: "Continuer",
+    ios: {
+      stepsLabel: "Étapes d’installation",
+      share: "Touche Partager dans la barre de Safari",
+      addToHome: "Choisis « Sur l’écran d’accueil »",
+      confirm: "Touche Ajouter, en haut à droite",
+      shareIcon: "Icône Partager",
+      addIcon: "Icône Sur l’écran d’accueil",
+      faceId: "Dans l’app installée, tu te reconnecteras une fois avec Face ID.",
+    },
+    unsupported:
+      "Ce navigateur ne permet pas d’installer Maisonnée. Tu peux l’utiliser tel quel, depuis cet onglet.",
+  },
   badge: {
     auto: "Déclenchement auto : l’app y pense",
     manual: "Déclenchement manuel : à penser",

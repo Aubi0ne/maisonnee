@@ -9,6 +9,7 @@ WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --ignore-scripts
 COPY index.html vite.config.ts tsconfig.json ./
+COPY public ./public
 COPY docs/design/tokens.css ./docs/design/tokens.css
 COPY src ./src
 RUN bun run build
