@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   challengeExpiresAt,
   deviceName,
+  relativeTime,
   nextSessionExpiry,
   sessionIsValid,
   SESSION_TTL,
@@ -63,4 +64,13 @@ test("une session n'est prolongée qu'une fois par 24 h d'usage", () => {
 
 test("un challenge expire au bout de 5 minutes", () => {
   expect(challengeExpiresAt(now).toString()).toBe("2026-11-24T08:05:00Z");
+});
+
+test("une date relative se dit en français, d'« à l'instant » à « il y a N jours »", () => {
+  expect(relativeTime(now, now)).toBe("à l’instant");
+  expect(relativeTime(now.subtract({ minutes: 5 }), now)).toBe("il y a 5 minutes");
+  expect(relativeTime(now.subtract({ hours: 3 }), now)).toBe("il y a 3 heures");
+  expect(relativeTime(now.subtract({ hours: 24 }), now)).toBe("hier");
+  expect(relativeTime(now.subtract({ hours: 24 * 12 }), now)).toBe("il y a 12 jours");
+  expect(relativeTime(now.subtract({ hours: 24 * 90 }), now)).toBe("il y a 3 mois");
 });

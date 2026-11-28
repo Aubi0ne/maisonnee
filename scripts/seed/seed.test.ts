@@ -37,8 +37,10 @@ test("l'instance demo contient le foyer des Martin avec Alex admin et un jeton d
         role: "admin",
         tint: 1,
         avatar: { kind: "initials" },
+        theme: "auto",
       },
       household: { name: "La maison des Martin", timeZone: "Europe/Paris" },
+      availableTints: [1, 2, 3, 4, 5, 6, 7, 8],
     });
   } finally {
     storage.close();

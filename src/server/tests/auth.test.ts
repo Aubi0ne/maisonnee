@@ -33,8 +33,10 @@ test("créer le foyer connecte son créateur, admin teinte 1, avec la passkey en
       role: "admin",
       tint: 1,
       avatar: { kind: "initials" },
+      theme: "auto",
     },
     household: { name: "La maison des Martin", timeZone: "Europe/Paris" },
+    availableTints: [1, 2, 3, 4, 5, 6, 7, 8],
   });
 });
 

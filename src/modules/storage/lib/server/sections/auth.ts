@@ -1,8 +1,9 @@
-import { and, eq, lte } from "drizzle-orm";
+import { and, asc, eq, lte, sql } from "drizzle-orm";
 import type { Db } from "../database";
 import { challenges, members, passkeys, sessions } from "../schema";
 
-export type ChallengeKind = "registration" | "authentication";
+/** `registration` : création du foyer ; `add_passkey` : nouvelle passkey d'un membre connecté. */
+export type ChallengeKind = "registration" | "add_passkey" | "authentication";
 
 export type StoredPasskey = {
   readonly id: string;
@@ -12,6 +13,32 @@ export type StoredPasskey = {
   readonly transports: readonly string[];
   readonly deviceName: string;
 };
+
+/** Une passkey telle que l'écran du profil la liste (sans clé ni compteur). */
+export type PasskeySummary = {
+  readonly id: string;
+  readonly deviceName: string;
+  readonly createdAt: Temporal.Instant;
+  readonly lastUsedAt: Temporal.Instant | undefined;
+};
+
+export type NewMemberPasskey = {
+  readonly id: string;
+  readonly memberId: string;
+  readonly publicKey: Uint8Array;
+  readonly counter: number;
+  readonly transports: readonly string[];
+  readonly deviceName: string;
+  readonly now: Temporal.Instant;
+};
+
+export type AddedPasskey =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: "not_found" | "exists" };
+
+export type DeletedPasskey =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: "not_found" | "last" };
 
 export type StoredSession = {
   readonly memberId: string;
@@ -36,6 +63,14 @@ export type AuthSection = {
     now: Temporal.Instant,
   ) => { readonly challenge: string; readonly payload: string | undefined } | undefined;
   readonly findPasskey: (credentialId: string) => StoredPasskey | undefined;
+  /** Les passkeys du membre, de la plus ancienne à la plus récente. */
+  readonly listPasskeys: (memberId: string) => readonly PasskeySummary[];
+  readonly addPasskey: (input: NewMemberPasskey) => AddedPasskey;
+  /**
+   * Supprime la passkey de ce membre, jamais la dernière : `not_found` si elle n'existe pas ou
+   * appartient à un autre membre, `last` s'il ne lui en reste qu'une.
+   */
+  readonly deletePasskey: (memberId: string, credentialId: string) => DeletedPasskey;
   readonly recordPasskeyUse: (credentialId: string, counter: number, now: Temporal.Instant) => void;
   readonly createSession: (input: {
     readonly tokenHash: string;
@@ -92,6 +127,71 @@ export function authSection(db: Db): AuthSection {
         deviceName: row.deviceName,
       };
     },
+
+    listPasskeys: (memberId) =>
+      db
+        .select()
+        .from(passkeys)
+        .where(eq(passkeys.memberId, memberId))
+        // `rowid` = ordre d'insertion : départage deux passkeys ajoutées à la même seconde.
+        .orderBy(asc(passkeys.createdAt), asc(sql`rowid`))
+        .all()
+        .map((row) => ({
+          id: row.id,
+          deviceName: row.deviceName,
+          createdAt: Temporal.Instant.from(row.createdAt),
+          lastUsedAt: row.lastUsedAt ? Temporal.Instant.from(row.lastUsedAt) : undefined,
+        })),
+
+    addPasskey: (input) =>
+      db.transaction(
+        (tx): AddedPasskey => {
+          const member = tx
+            .select({ householdId: members.householdId })
+            .from(members)
+            .where(eq(members.id, input.memberId))
+            .get();
+          if (!member) return { ok: false, reason: "not_found" };
+          if (
+            tx.select({ id: passkeys.id }).from(passkeys).where(eq(passkeys.id, input.id)).get()
+          ) {
+            return { ok: false, reason: "exists" };
+          }
+          tx.insert(passkeys)
+            .values({
+              id: input.id,
+              householdId: member.householdId,
+              memberId: input.memberId,
+              publicKey: Buffer.from(input.publicKey).toString("base64url"),
+              counter: input.counter,
+              transports: JSON.stringify(input.transports),
+              deviceName: input.deviceName,
+              createdAt: input.now.toString(),
+              lastUsedAt: null,
+            })
+            .run();
+          return { ok: true };
+        },
+        { behavior: "immediate" },
+      ),
+
+    deletePasskey: (memberId, credentialId) =>
+      db.transaction(
+        (tx): DeletedPasskey => {
+          const owned = tx
+            .select({ id: passkeys.id })
+            .from(passkeys)
+            .where(eq(passkeys.memberId, memberId))
+            .all();
+          if (!owned.some((row) => row.id === credentialId)) {
+            return { ok: false, reason: "not_found" };
+          }
+          if (owned.length <= 1) return { ok: false, reason: "last" };
+          tx.delete(passkeys).where(eq(passkeys.id, credentialId)).run();
+          return { ok: true };
+        },
+        { behavior: "immediate" },
+      ),
 
     recordPasskeyUse: (credentialId, counter, now) => {
       db.update(passkeys)

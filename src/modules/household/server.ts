@@ -4,13 +4,16 @@
  * foyer sans cérémonie. Une instance n'accueille qu'un foyer (ADR 0011).
  */
 import type { Clock } from "../clock";
-import type { NewPasskey, Storage } from "../storage/server";
+import type { MemberPatch, NewPasskey, Storage } from "../storage/server";
 import {
+  availableTints,
   firstFreeTint,
+  validateMemberName,
   validateNewHousehold,
   type CreateHouseholdFailure as InvalidInput,
   type CreateHouseholdInput,
   type Me,
+  type UpdateProfileInput,
 } from "./index";
 
 export type CreateHouseholdFailure = InvalidInput | "household_exists";
@@ -26,6 +29,12 @@ export type CreateHouseholdOptions = {
 };
 
 type HouseholdStorage = Pick<Storage, "createHousehold">;
+
+export type UpdateProfileFailure = "invalid_member_name" | "name_taken" | "tint_taken";
+
+export type UpdateProfileResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: UpdateProfileFailure };
 
 /**
  * Valide puis crée le foyer et son admin (teinte 1). `household_exists` si l'instance a déjà un
@@ -53,18 +62,69 @@ export function createHousehold(
 }
 
 /** Le membre et son foyer tels que les voient les écrans. */
-export function getMe(storage: Pick<Storage, "findMember">, memberId: string): Me | undefined {
+export function getMe(
+  storage: Pick<Storage, "findMember" | "listOtherMembers">,
+  memberId: string,
+): Me | undefined {
   const found = storage.findMember(memberId);
   if (!found) return undefined;
   const { member, household } = found;
+  const others = storage.listOtherMembers(memberId);
   return {
     member: {
       id: member.id,
       name: member.name,
       role: member.role,
       tint: member.tint,
-      avatar: { kind: "initials" },
+      avatar: member.avatarEmoji
+        ? { kind: "emoji", emoji: member.avatarEmoji }
+        : { kind: "initials" },
+      theme: member.theme,
     },
     household: { name: household.name, timeZone: household.timeZone },
+    availableTints: availableTints(
+      others.map((other) => other.tint),
+      member.tint,
+    ),
   };
+}
+
+/** Le patch du stockage : seuls les champs présents, l'avatar en emoji ou `null` (initiales). */
+function toPatch(input: UpdateProfileInput, name: string | undefined): MemberPatch {
+  return {
+    ...(name === undefined ? {} : { name }),
+    ...(input.avatar === undefined
+      ? {}
+      : { avatarEmoji: input.avatar.kind === "emoji" ? input.avatar.emoji : null }),
+    ...(input.tint === undefined ? {} : { tint: input.tint }),
+    ...(input.theme === undefined ? {} : { theme: input.theme }),
+  };
+}
+
+/**
+ * Change le profil du membre (nom, avatar, teinte, thème). Le nom suit les règles du domaine et
+ * reste unique parmi les autres membres ; une teinte prise entre-temps échoue en `tint_taken`
+ * (l'index unique du stockage tranche). Rien n'est écrit si le nom est refusé.
+ */
+export function updateProfile(
+  storage: Pick<Storage, "listOtherMembers" | "updateMember">,
+  memberId: string,
+  input: UpdateProfileInput,
+): UpdateProfileResult {
+  let name: string | undefined;
+  if (input.name !== undefined) {
+    const others = storage.listOtherMembers(memberId).map((other) => other.name);
+    const checked = validateMemberName(input.name, others);
+    if (!checked.ok) {
+      return {
+        ok: false,
+        reason: checked.reason === "taken" ? "name_taken" : "invalid_member_name",
+      };
+    }
+    name = checked.name;
+  }
+  const updated = storage.updateMember(memberId, toPatch(input, name));
+  if (updated.ok) return { ok: true };
+  if (updated.reason === "tint_taken") return { ok: false, reason: "tint_taken" };
+  throw new Error(`Membre introuvable : ${memberId}`);
 }
