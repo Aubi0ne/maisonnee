@@ -28,3 +28,66 @@ bun run shots            # captures clair/sombre des écrans de e2e/screens.ts d
 docker build --platform linux/arm64 -t maisonnee .
 docker run -p 3000:3000 -v ./data:/data -e RP_ID=localhost -e ORIGIN=http://localhost:3000 maisonnee
 ```
+
+## Mise en ligne
+
+Déploiement de prod (ADR 0010) : `maisonnee.fabertools.app`, tailnet-only, derrière Traefik. Le
+conteneur `maisonnee` rejoint `dokploy-network` ; son port n'est pas publié sur l'hôte. Tout se fait
+sur le VPS, à la main, avec [`deploy/compose.yaml`](deploy/compose.yaml).
+
+### Prérequis
+
+- **DNS et tailnet** : `maisonnee.fabertools.app` résout vers le VPS (comme les autres applications
+  du domaine), le middleware Traefik `tailscale-only@file` existe, et les membres du foyer sont
+  invités au tailnet. HTTPS est obligatoire (PWA, Web Push, passkeys).
+- **Données** : le dossier `~/data/maisonnee` doit exister et appartenir à l'utilisateur non-root de
+  l'image (UID/GID 1000, `bun`), sinon la base ne peut pas être créée :
+
+  ```sh
+  mkdir -p ~/data/maisonnee
+  sudo chown 1000:1000 ~/data/maisonnee
+  ```
+
+- Le réseau externe `dokploy-network` existe déjà (Dokploy).
+
+### Premier démarrage
+
+Depuis la racine du dépôt, sur le VPS :
+
+```sh
+docker compose -f deploy/compose.yaml config   # valide le fichier (seule commande lancée en CI)
+docker compose -f deploy/compose.yaml build
+docker compose -f deploy/compose.yaml up -d
+```
+
+Vérifier que le conteneur est sain, puis que l'API répond :
+
+```sh
+docker compose -f deploy/compose.yaml ps       # STATUS : healthy
+curl -fsS https://maisonnee.fabertools.app/api/health   # depuis un appareil du tailnet
+```
+
+L'instance est vide : ouvrir `https://maisonnee.fabertools.app/creer-foyer` depuis un appareil du
+tailnet pour créer le foyer et le premier compte (passkey).
+
+### Mise à jour
+
+```sh
+git pull
+docker compose -f deploy/compose.yaml build
+docker compose -f deploy/compose.yaml up -d    # recrée le conteneur ; les migrations passent au démarrage
+```
+
+Les données restent dans `~/data/maisonnee`. En cas de souci, `docker logs maisonnee`.
+
+### Récupération d'accès
+
+Passkey perdue ou foyer inaccessible : voir la commande `recovery` (documentée avec la gestion des
+membres, ticket T7).
+
+### À la charge de l'humain
+
+Ces points se font sur le VPS, hors de ce dépôt :
+
+- ajouter `~/data/maisonnee` au backup quotidien ;
+- mettre à jour `~/docs/SYSTEM.md` (conteneur, domaine, volume).

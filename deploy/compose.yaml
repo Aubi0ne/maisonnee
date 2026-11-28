@@ -1,0 +1,47 @@
+# Déploiement de prod (ADR 0010) : maisonnee.fabertools.app derrière Traefik, tailnet-only.
+# Depuis la racine du dépôt : `docker compose -f deploy/compose.yaml up -d --build` (voir README,
+# « Mise en ligne »). Le port n'est jamais publié sur l'hôte : Traefik joint le conteneur par
+# `dokploy-network`. Aucun montage du socket Docker.
+name: maisonnee
+
+services:
+  maisonnee:
+    container_name: maisonnee
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATABASE_PATH: /data/maisonnee.db
+      RP_ID: maisonnee.fabertools.app
+      ORIGIN: https://maisonnee.fabertools.app
+    volumes:
+      # Propriété de l'UID non-root de l'image (bun, 1000) : voir README.
+      - ${HOME}/data/maisonnee:/data
+    networks:
+      - dokploy-network
+    healthcheck:
+      test:
+        - CMD
+        - bun
+        - -e
+        - "const r = await fetch(`http://127.0.0.1:$${process.env.PORT}/api/health`); process.exit(r.ok ? 0 : 1)"
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      start_interval: 1s
+      retries: 3
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dokploy-network
+      - traefik.http.routers.maisonnee.rule=Host(`maisonnee.fabertools.app`)
+      - traefik.http.routers.maisonnee.entrypoints=websecure
+      - traefik.http.routers.maisonnee.tls=true
+      - traefik.http.routers.maisonnee.middlewares=tailscale-only@file
+      - traefik.http.services.maisonnee.loadbalancer.server.port=3000
+
+networks:
+  dokploy-network:
+    external: true
