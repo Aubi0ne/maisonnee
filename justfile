@@ -48,3 +48,11 @@ verify:
     mkdir -p "$dir"
     bun run e2e 2>&1 | tee "$dir/e2e.log"
     SHOTS_DIR="$dir" bun run shots 2>&1 | tee "$dir/shots.log"
+
+# Captures seules (revue de design) ; `just verify` y ajoute les e2e.
+shots:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dir="${SHOTS_DIR:-/tmp/shots}"
+    mkdir -p "$dir"
+    SHOTS_DIR="$dir" bun run shots
