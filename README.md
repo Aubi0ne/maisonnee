@@ -55,7 +55,7 @@ sur le VPS, à la main, avec [`deploy/compose.yaml`](deploy/compose.yaml).
 Depuis la racine du dépôt, sur le VPS :
 
 ```sh
-docker compose -f deploy/compose.yaml config   # valide le fichier (seule commande lancée en CI)
+docker compose -f deploy/compose.yaml config   # valide le fichier (aussi lancée par `bun run check`, donc en CI)
 docker compose -f deploy/compose.yaml build
 docker compose -f deploy/compose.yaml up -d
 ```
