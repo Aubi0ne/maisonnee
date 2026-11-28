@@ -6,6 +6,7 @@
 !index.html
 !vite.config.ts
 !tsconfig.json
+!public/
 !src/
 !drizzle/
 !docs/design/tokens.css

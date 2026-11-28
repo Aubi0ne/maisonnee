@@ -50,6 +50,11 @@ test("créer son foyer, se déconnecter, se reconnecter par passkey, puis une se
   await page.unroute("**/api/household/register/options");
 
   await page.getByRole("button", { name: fr.createHousehold.submit }).click();
+
+  // Étape « Installer » : « Passer » mène à Aujourd'hui.
+  await expect(page).toHaveURL((url) => url.pathname === "/installer");
+  await expect(heading(fr.install.title)).toBeVisible();
+  await page.getByRole("link", { name: fr.install.later }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/");
   await expect(heading(fr.today.title)).toBeVisible();
   await expect(page.getByRole("img", { name: "Alex" })).toBeVisible();

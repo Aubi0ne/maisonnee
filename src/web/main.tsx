@@ -2,8 +2,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { captureInstallPrompt } from "../modules/install/web";
 import { MotionProvider } from "./components/ui/motion";
 import { fr } from "./lib/i18n/fr";
+import { registerServiceWorker } from "./lib/serviceWorker";
 import { routeTree } from "./routeTree.gen";
 import "./styles/app.css";
 
@@ -17,6 +19,8 @@ declare module "@tanstack/react-router" {
 }
 
 document.title = fr.app.name;
+captureInstallPrompt();
+registerServiceWorker();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root introuvable dans index.html");

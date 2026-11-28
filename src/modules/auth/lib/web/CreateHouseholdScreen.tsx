@@ -60,7 +60,7 @@ export function CreateHouseholdScreen() {
     setBusy(false);
     if (outcome.ok) {
       setSignedIn(queryClient, outcome.me);
-      await navigate({ to: "/" });
+      await navigate({ to: "/installer" });
       return;
     }
     switch (outcome.reason) {
