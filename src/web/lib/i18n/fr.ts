@@ -124,7 +124,6 @@ export const fr = {
     installing: "Installation…",
     continue: "Continuer",
     ios: {
-      stepsLabel: "Étapes d’installation",
       share: "Touche Partager dans la barre de Safari",
       addToHome: "Choisis « Sur l’écran d’accueil »",
       confirm: "Touche Ajouter, en haut à droite",
@@ -134,6 +133,8 @@ export const fr = {
     },
     unsupported:
       "Ce navigateur ne permet pas d’installer Maisonnée. Tu peux l’utiliser tel quel, depuis cet onglet.",
+    dismissed:
+      "Installation annulée. Tu pourras installer Maisonnée plus tard depuis le menu du navigateur.",
   },
   badge: {
     auto: "Déclenchement auto : l’app y pense",

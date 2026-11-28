@@ -29,6 +29,23 @@ test("sur iPhone (Safari), l'étape Installer explique « Partager → Sur l'éc
   await expect(heading(page, fr.today.title)).toBeVisible();
 });
 
+/** Rejoue l'événement Chromium `beforeinstallprompt` ; `choice` décide de l'issue de l'invite. */
+const offerInstallPrompt = (
+  page: import("@playwright/test").Page,
+  choice: "accepted" | "dismissed" | "error",
+) =>
+  page.evaluate((outcome) => {
+    const event = new Event("beforeinstallprompt", { cancelable: true });
+    Object.assign(event, {
+      prompt: () => {
+        (window as unknown as { promptOpened: boolean }).promptOpened = true;
+        return outcome === "error" ? Promise.reject(new Error("prompt")) : Promise.resolve();
+      },
+      userChoice: Promise.resolve({ outcome: outcome === "error" ? "dismissed" : outcome }),
+    });
+    window.dispatchEvent(event);
+  }, choice);
+
 test.describe("Android et Chromium", () => {
   test.use({ userAgent: ANDROID_CHROME });
 
@@ -39,17 +56,7 @@ test.describe("Android et Chromium", () => {
     await expect(page.getByText(fr.install.unsupported)).toBeVisible();
 
     // Chromium émet `beforeinstallprompt` une fois, avant que l'écran n'existe : l'app le garde.
-    await page.evaluate(() => {
-      const event = new Event("beforeinstallprompt", { cancelable: true });
-      Object.assign(event, {
-        prompt: () => {
-          (window as unknown as { promptOpened: boolean }).promptOpened = true;
-          return Promise.resolve();
-        },
-        userChoice: Promise.resolve({ outcome: "accepted" }),
-      });
-      window.dispatchEvent(event);
-    });
+    await offerInstallPrompt(page, "accepted");
     await page.getByRole("button", { name: fr.install.install }).click();
 
     await expect(page).toHaveURL((url) => url.pathname === "/");
@@ -58,6 +65,22 @@ test.describe("Android et Chromium", () => {
       await page.evaluate(() => (window as unknown as { promptOpened?: boolean }).promptOpened),
     ).toBe(true);
   });
+
+  for (const choice of ["dismissed", "error"] as const) {
+    test(`invite ${choice === "dismissed" ? "refusée" : "en échec"} : l'écran le dit, sans parler de navigateur non compatible`, async ({
+      page,
+    }) => {
+      await page.goto("/installer");
+      await offerInstallPrompt(page, choice);
+      await page.getByRole("button", { name: fr.install.install }).click();
+
+      await expect(page.getByText(fr.install.dismissed)).toBeVisible();
+      await expect(page.getByText(fr.install.unsupported)).toBeHidden();
+      await expect(page.getByRole("button", { name: fr.install.installing })).toBeHidden();
+      await page.getByRole("link", { name: fr.install.continue }).click();
+      await expect(page).toHaveURL((url) => url.pathname === "/");
+    });
+  }
 });
 
 test.describe("navigateur non compatible", () => {
