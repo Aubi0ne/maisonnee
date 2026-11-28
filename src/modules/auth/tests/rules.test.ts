@@ -66,11 +66,14 @@ test("un challenge expire au bout de 5 minutes", () => {
   expect(challengeExpiresAt(now).toString()).toBe("2026-11-24T08:05:00Z");
 });
 
-test("une date relative se dit en français, d'« à l'instant » à « il y a N jours »", () => {
-  expect(relativeTime(now, now)).toBe("à l’instant");
-  expect(relativeTime(now.subtract({ minutes: 5 }), now)).toBe("il y a 5 minutes");
-  expect(relativeTime(now.subtract({ hours: 3 }), now)).toBe("il y a 3 heures");
-  expect(relativeTime(now.subtract({ hours: 24 }), now)).toBe("hier");
-  expect(relativeTime(now.subtract({ hours: 24 * 12 }), now)).toBe("il y a 12 jours");
-  expect(relativeTime(now.subtract({ hours: 24 * 90 }), now)).toBe("il y a 3 mois");
+test("une date relative se dit en français, d'« à l'instant » à « il y a N mois »", () => {
+  const minutes = 60;
+  const hours = 60 * minutes;
+  const days = 24 * hours;
+  expect(relativeTime(0)).toBe("à l’instant");
+  expect(relativeTime(5 * minutes)).toBe("il y a 5 minutes");
+  expect(relativeTime(3 * hours)).toBe("il y a 3 heures");
+  expect(relativeTime(days)).toBe("hier");
+  expect(relativeTime(12 * days)).toBe("il y a 12 jours");
+  expect(relativeTime(90 * days)).toBe("il y a 3 mois");
 });

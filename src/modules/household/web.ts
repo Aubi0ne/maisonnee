@@ -1,2 +1,3 @@
-/** Écran Foyer : membres, équité et gouvernance du foyer. */
+/** Écran Foyer (membres, équité, gouvernance) et profil du membre (sheet `?profil`). */
 export { HouseholdScreen } from "./lib/web/HouseholdScreen";
+export { ProfileHost } from "./lib/web/ProfileSheet";

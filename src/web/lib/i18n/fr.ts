@@ -61,6 +61,72 @@ export const fr = {
     nameLabel: "Foyer",
     memberSection: "Toi",
     role: { admin: "Admin", member: "Membre" },
+  },
+  profile: {
+    /** Libellé de l'avatar du `LargeTitle`, qui ouvre la sheet. */
+    open: "Ouvrir mon profil",
+    title: "Profil",
+    close: "Fermer",
+    name: {
+      label: "Prénom",
+      save: "Enregistrer",
+      saving: "Enregistrement…",
+      errors: {
+        empty: "Indique un prénom pour que le foyer te reconnaisse.",
+        tooLong: "Ce prénom est un peu long : 30 caractères au plus.",
+        taken: "Un autre membre du foyer porte déjà ce prénom.",
+        failed: "Le prénom n’a pas pu être enregistré. Réessaie dans un instant.",
+      },
+    },
+    avatar: {
+      label: "Avatar",
+      initials: "Initiales",
+      emoji: (emoji: string) => `Emoji ${emoji}`,
+    },
+    tint: {
+      label: "Teinte",
+      toggle: (name: string) => `Teinte : ${name}`,
+      choicesLabel: "Teintes disponibles",
+      /** Noms des teintes `--member-1` … `--member-8` (tokens.css). */
+      names: ["Indigo", "Corail", "Sauge", "Ambre", "Prune", "Ciel", "Olive", "Rose"],
+      taken: "Cette teinte vient d’être prise",
+      failed: "La teinte n’a pas pu être enregistrée. Réessaie dans un instant.",
+    },
+    theme: {
+      label: "Thème",
+      options: [
+        { value: "auto", label: "Auto" },
+        { value: "light", label: "Clair" },
+        { value: "dark", label: "Sombre" },
+      ],
+      failed: "Le thème n’a pas pu être enregistré. Réessaie dans un instant.",
+    },
+    avatarFailed: "L’avatar n’a pas pu être enregistré. Réessaie dans un instant.",
+    passkeys: {
+      title: "Passkeys",
+      footer: "Une passkey par appareil : c’est ce qui te connecte, sans mot de passe.",
+      added: (when: string) => `Ajoutée ${when}`,
+      lastUsed: (when: string) => `dernier usage ${when}`,
+      neverUsed: "jamais utilisée",
+      add: "Ajouter une passkey sur cet appareil",
+      adding: "Ajout…",
+      delete: "Supprimer",
+      remove: (device: string) => `Supprimer la passkey de ${device}`,
+      confirm: {
+        title: (device: string) => `Supprimer la passkey de ${device} ?`,
+        description: "Cet appareil ne pourra plus se connecter avec elle.",
+        action: "Supprimer la passkey",
+      },
+      errors: {
+        cancelled:
+          "L’ajout de la passkey a été interrompu. Rien n’est perdu : tu peux réessayer quand tu veux.",
+        exists: "Cet appareil a déjà une passkey sur ton profil.",
+        failed: "Ça n’a pas pu aboutir pour l’instant. Réessaie dans un instant.",
+        removeFailed: "La passkey n’a pas pu être supprimée. Réessaie dans un instant.",
+        loadFailed: "Tes passkeys n’ont pas pu être chargées.",
+      },
+      retry: "Réessayer",
+    },
     logout: "Se déconnecter",
     loggingOut: "Déconnexion…",
     logoutFailed: "La déconnexion n’a pas abouti. Réessaie dans un instant.",

@@ -43,6 +43,11 @@ export const AVATAR_EMOJIS = [
   "🔥",
 ] as const;
 
+export type AvatarEmoji = (typeof AVATAR_EMOJIS)[number];
+
+export const isAvatarEmoji = (value: string): value is AvatarEmoji =>
+  (AVATAR_EMOJIS as readonly string[]).includes(value);
+
 /** Thème choisi par le membre : suit l'appareil (`auto`), clair ou sombre. */
 export const THEMES = ["auto", "light", "dark"] as const;
 export type Theme = (typeof THEMES)[number];
@@ -143,7 +148,7 @@ export type CreateHouseholdInput = z.infer<typeof CreateHouseholdInput>;
 /** Avatar d'un membre : ses initiales, ou un emoji de `AVATAR_EMOJIS`. */
 export type AvatarChoice =
   | { readonly kind: "initials" }
-  | { readonly kind: "emoji"; readonly emoji: string };
+  | { readonly kind: "emoji"; readonly emoji: AvatarEmoji };
 
 const AvatarInput = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("initials") }).strict(),

@@ -6,7 +6,7 @@ import { fr } from "../../../../web/lib/i18n/fr";
 import { logout } from "./ceremonies";
 import { setSignedIn } from "./queries";
 
-/** « Se déconnecter » : ferme la session de cet appareil seulement, puis retourne à `/bienvenue`. */
+/** « Se déconnecter » (dans le profil) : ferme la session de cet appareil seulement, puis retourne à `/bienvenue`. */
 export function LogoutButton() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -31,11 +31,11 @@ export function LogoutButton() {
     <div className="flex flex-col gap-2">
       {failed ? (
         <p role="alert" className="text-center text-subhead text-label">
-          {fr.household.logoutFailed}
+          {fr.profile.logoutFailed}
         </p>
       ) : null}
       <Button variant="secondary" loading={busy} onClick={() => void signOut()}>
-        {busy ? fr.household.loggingOut : fr.household.logout}
+        {busy ? fr.profile.loggingOut : fr.profile.logout}
       </Button>
     </div>
   );

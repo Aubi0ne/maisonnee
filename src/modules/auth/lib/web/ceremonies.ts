@@ -104,3 +104,48 @@ export async function logout(): Promise<boolean> {
   const res = await api.auth.logout.$post();
   return res.ok;
 }
+
+export type AddPasskeyOutcome =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: "exists" | "cancelled" | "failed" };
+
+/**
+ * Ajoute une passkey sur cet appareil : options du serveur (qui exclut celles déjà enregistrées),
+ * cérémonie du navigateur, puis vérification. Un échec réseau devient « failed ».
+ */
+export async function addPasskeyOnThisDevice(): Promise<AddPasskeyOutcome> {
+  try {
+    const optionsRes = await api.me.passkeys.options.$post({ json: {} });
+    if (!optionsRes.ok) return { ok: false, reason: "failed" };
+    const { challengeId, options } = await optionsRes.json();
+
+    let response;
+    try {
+      response = await startRegistration({
+        optionsJSON: options as unknown as PublicKeyCredentialCreationOptionsJSON,
+      });
+    } catch (error) {
+      // L'appareil a déjà l'une des passkeys exclues par le serveur : rien à ajouter.
+      const code = typeof error === "object" && error !== null && "code" in error ? error.code : "";
+      return {
+        ok: false,
+        reason: code === "ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED" ? "exists" : "cancelled",
+      };
+    }
+
+    const verifyRes = await api.me.passkeys.verify.$post({ json: { challengeId, response } });
+    if (verifyRes.status === 409) return { ok: false, reason: "exists" };
+    return verifyRes.ok ? { ok: true } : { ok: false, reason: "failed" };
+  } catch {
+    return { ok: false, reason: "failed" };
+  }
+}
+
+export async function deletePasskey(id: string): Promise<boolean> {
+  try {
+    const res = await api.me.passkeys[":id"].$delete({ param: { id } });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

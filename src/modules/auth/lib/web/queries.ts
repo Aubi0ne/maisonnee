@@ -1,6 +1,7 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { redirect } from "@tanstack/react-router";
 import { api } from "../../../../web/lib/api";
+import { applyTheme } from "../../../../web/lib/theme";
 import type { Me } from "../../../household";
 
 /** Le membre connecté (`null` sans session valide). */
@@ -10,6 +11,16 @@ export const meQuery = queryOptions({
     const res = await api.me.$get();
     if (res.status === 401) return null;
     if (!res.ok) throw new Error("GET /api/me a échoué");
+    return res.json();
+  },
+});
+
+/** Les passkeys du membre connecté, avec leur âge déjà calculé par le serveur. */
+export const passkeysQuery = queryOptions({
+  queryKey: ["me", "passkeys"],
+  queryFn: async () => {
+    const res = await api.me.passkeys.$get();
+    if (!res.ok) throw new Error(`GET /api/me/passkeys : ${res.status}`);
     return res.json();
   },
 });
@@ -43,8 +54,12 @@ export async function requireEmptyInstance(queryClient: QueryClient): Promise<vo
   if (hasHousehold) throw redirect({ to: "/bienvenue" });
 }
 
-/** Mémorise la session ouverte (ou fermée) pour que les gardes la voient sans nouvel appel. */
+/**
+ * Mémorise la session ouverte (ou fermée) pour que les gardes la voient sans nouvel appel. À
+ * l'ouverture d'une session, le thème du serveur l'emporte sur la copie locale de l'appareil.
+ */
 export function setSignedIn(queryClient: QueryClient, me: Me | null): void {
+  if (me) applyTheme(me.member.theme);
   queryClient.setQueryData(meQuery.queryKey, me);
   if (me) queryClient.setQueryData(instanceQuery.queryKey, { hasHousehold: true });
 }

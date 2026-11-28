@@ -28,6 +28,8 @@ type SheetProps = {
   title: string;
   /** Crans autorisés ; la sheet s'ouvre sur le premier. Défaut : grand seulement. */
   detents?: readonly SheetDetent[];
+  /** Libellé de la fermeture en haut à gauche (« Annuler » par défaut ; « Fermer » quand rien n'est à annuler). */
+  closeLabel?: string;
   /** Action « OK » en haut à droite : appelée, puis la sheet se ferme. Sans elle, « Annuler » seul. */
   confirm?: { label?: string; onConfirm: () => void; disabled?: boolean };
   /** Élément focalisé à l'ouverture (défaut : premier élément focalisable). */
@@ -59,6 +61,7 @@ type SheetPanelProps = Omit<SheetProps, "open" | "onOpenChange"> & { onClose: ()
 function SheetPanel({
   title,
   detents = DEFAULT_DETENTS,
+  closeLabel = fr.common.cancel,
   confirm,
   initialFocus,
   children,
@@ -132,7 +135,7 @@ function SheetPanel({
           <div aria-hidden="true" className="mx-auto mt-1.5 h-1.25 w-9 rounded-full bg-surface-3" />
           <div className="grid min-h-12 grid-cols-[1fr_auto_1fr] items-center gap-2 px-2">
             <Dialog.Close className="inline-flex h-11 items-center justify-self-start rounded-field px-2 text-body text-accent active:opacity-70">
-              {fr.common.cancel}
+              {closeLabel}
             </Dialog.Close>
             <Dialog.Title className="max-w-[60vw] truncate text-headline font-semibold text-label">
               {title}

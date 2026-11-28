@@ -65,14 +65,11 @@ export function deviceName(userAgent: string | undefined): string {
 }
 
 /**
- * Date relative en français (« il y a 5 minutes », « hier ») : la plus grande unité entière,
- * jusqu'à l'année. `Intl` fait la grammaire, aucune horloge n'est lue ici (`now` en paramètre).
+ * « il y a 5 minutes », « hier » : l'âge en secondes dit dans la plus grande unité entière (jusqu'à
+ * l'année). `Intl` fait la grammaire ; aucune horloge ni `Temporal` ici, pour que le navigateur
+ * l'utilise tel quel (le serveur lui envoie l'âge, calculé avec son horloge).
  */
-export function relativeTime(then: Temporal.Instant, now: Temporal.Instant): string {
-  const formatter = new Intl.RelativeTimeFormat("fr", { numeric: "auto" });
-  const seconds = Math.round(then.since(now, { largestUnit: "seconds" }).total("seconds"));
-  const span = Math.abs(seconds);
-  if (span < 60) return "à l’instant";
+export function relativeTime(secondsAgo: number): string {
   const units = [
     ["year", 365 * 86_400],
     ["month", 30 * 86_400],
@@ -80,8 +77,10 @@ export function relativeTime(then: Temporal.Instant, now: Temporal.Instant): str
     ["hour", 3_600],
     ["minute", 60],
   ] as const;
-  for (const [unit, size] of units) {
-    if (span >= size) return formatter.format(Math.trunc(seconds / size), unit);
-  }
-  return "à l’instant";
+  const unit = units.find(([, size]) => secondsAgo >= size);
+  if (!unit) return "à l’instant";
+  return new Intl.RelativeTimeFormat("fr", { numeric: "auto" }).format(
+    -Math.trunc(secondsAgo / unit[1]),
+    unit[0],
+  );
 }

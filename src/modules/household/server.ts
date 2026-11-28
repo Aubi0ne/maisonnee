@@ -8,6 +8,7 @@ import type { MemberPatch, NewPasskey, Storage } from "../storage/server";
 import {
   availableTints,
   firstFreeTint,
+  isAvatarEmoji,
   validateMemberName,
   validateNewHousehold,
   type CreateHouseholdFailure as InvalidInput,
@@ -76,9 +77,10 @@ export function getMe(
       name: member.name,
       role: member.role,
       tint: member.tint,
-      avatar: member.avatarEmoji
-        ? { kind: "emoji", emoji: member.avatarEmoji }
-        : { kind: "initials" },
+      avatar:
+        member.avatarEmoji && isAvatarEmoji(member.avatarEmoji)
+          ? { kind: "emoji", emoji: member.avatarEmoji }
+          : { kind: "initials" },
       theme: member.theme,
     },
     household: { name: household.name, timeZone: household.timeZone },

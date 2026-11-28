@@ -1,7 +1,7 @@
 // Registre des écrans capturés par `bun run shots` (revue de design, docs/agents/design-review.md).
 // Un ticket UI n'a qu'à ajouter ses entrées ici : chaque écran est capturé en clair et en sombre
 // dans `$SHOTS_DIR/<nom>-light.png` et `$SHOTS_DIR/<nom>-dark.png`.
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import type { Instance } from "../scripts/seed";
 import { fr } from "../src/web/lib/i18n/fr";
 
@@ -27,23 +27,18 @@ export type Screen = {
 const title = (name: string) => (page: Page) =>
   page.getByRole("heading", { level: 1, name }).waitFor();
 
-/**
- * Clique sur le bouton d'ouverture, puis attend que l'élément ouvert soit posé : même position et
- * opacité pleine sur plusieurs images consécutives (fin du ressort d'entrée).
- */
-const openAndSettle = (button: string, opened: (page: Page) => Locator) => async (page: Page) => {
-  await title(fr.catalogue.title)(page);
-  await page.getByRole("button", { name: button }).click();
-  await opened(page).evaluate(
-    (element) =>
+/** Attend que l'élément soit posé : même position et opacité pleine sur plusieurs images (fin du ressort d'entrée). */
+const settled = (element: Locator) =>
+  element.evaluate(
+    (node) =>
       new Promise<void>((resolve) => {
         let last = "";
         let stableFrames = 0;
         const tick = () => {
-          const box = element.getBoundingClientRect();
+          const box = node.getBoundingClientRect();
           let opacity = 1;
-          for (let node: Element | null = element; node; node = node.parentElement) {
-            opacity *= Number(getComputedStyle(node).opacity);
+          for (let current: Element | null = node; current; current = current.parentElement) {
+            opacity *= Number(getComputedStyle(current).opacity);
           }
           const key = `${box.x},${box.y},${box.width},${box.height},${opacity}`;
           stableFrames = key === last && opacity === 1 ? stableFrames + 1 : 0;
@@ -54,7 +49,16 @@ const openAndSettle = (button: string, opened: (page: Page) => Locator) => async
         requestAnimationFrame(tick);
       }),
   );
+
+/** Clique sur le bouton d'ouverture, puis attend que l'élément ouvert soit posé. */
+const openAndSettle = (button: string, opened: (page: Page) => Locator) => async (page: Page) => {
+  await title(fr.catalogue.title)(page);
+  await page.getByRole("button", { name: button }).click();
+  await settled(opened(page));
 };
+
+/** Le profil d'Alex, ouvert par `?profil` (la sheet de l'avatar), posé. */
+const profileSheet = (page: Page) => page.getByRole("dialog", { name: fr.profile.title });
 
 export const screens: readonly Screen[] = [
   {
@@ -139,5 +143,31 @@ export const screens: readonly Screen[] = [
         .getByRole("status", { name: fr.toast.region })
         .getByRole("button", { name: fr.common.undo }),
     ),
+  },
+  {
+    name: "profil",
+    path: "/?profil",
+    instance: "demo",
+    auth: "alex",
+    prepare: async (page) => {
+      await expect(profileSheet(page).getByText(fr.profile.passkeys.title)).toBeAttached();
+      await settled(profileSheet(page));
+    },
+  },
+  {
+    name: "profil-teinte",
+    path: "/?profil",
+    instance: "demo",
+    auth: "alex",
+    prepare: async (page) => {
+      await settled(profileSheet(page));
+      const toggle = profileSheet(page).getByRole("button", { name: /^Teinte : / });
+      await toggle.click();
+      await profileSheet(page)
+        .getByRole("radiogroup", { name: fr.profile.tint.choicesLabel })
+        .waitFor();
+      // Le chevron pivote : on attend la fin de sa rotation.
+      await settled(toggle.locator("svg"));
+    },
   },
 ];

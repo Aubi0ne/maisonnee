@@ -222,6 +222,9 @@ const jsonBody = <S extends z.ZodType>(schema: S) =>
     return parsed.data as z.output<S>;
   });
 
+const ageSeconds = (then: Temporal.Instant, now: Temporal.Instant) =>
+  Math.max(0, Math.round(now.since(then).total("seconds")));
+
 const PASSKEY_NOT_FOUND = { error: "not_found" } as const;
 
 type PendingHousehold = {
@@ -382,12 +385,16 @@ export function authRoutes(deps: AuthDeps) {
     .get("/me/passkeys", (c) => {
       const session = resolveSession(c, deps);
       if (!session) return c.json({ error: "unauthorized" } as const, 401);
+      const now = clock();
       return c.json(
         storage.listPasskeys(session.memberId).map((passkey) => ({
           id: passkey.id,
           deviceName: passkey.deviceName,
           createdAt: passkey.createdAt.toString(),
           lastUsedAt: passkey.lastUsedAt?.toString() ?? null,
+          // L'âge est calculé ici : le navigateur n'a pas besoin de `Temporal` pour le dire.
+          createdAgoSeconds: ageSeconds(passkey.createdAt, now),
+          lastUsedAgoSeconds: passkey.lastUsedAt ? ageSeconds(passkey.lastUsedAt, now) : null,
         })),
         200,
       );

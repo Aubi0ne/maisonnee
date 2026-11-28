@@ -48,6 +48,26 @@ test("l'instance demo contient le foyer des Martin avec Alex admin et un jeton d
   }
 });
 
+test("l'instance demo donne à Alex une passkey, listée dans son profil", async () => {
+  const database = await createTempDatabase({ instance: "demo", env: {} });
+  const storage = openStorage(database.path);
+  try {
+    const app = createApp({ storage, clock: systemClock, rpId: "localhost", origin: ORIGIN });
+
+    const res = await app.request("/api/me/passkeys", {
+      headers: { cookie: `__Host-session=${database.sessionToken}` },
+    });
+
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { deviceName: string }[]).map((p) => p.deviceName)).toEqual([
+      "Mac · Safari",
+    ]);
+  } finally {
+    storage.close();
+    database.cleanup();
+  }
+});
+
 test("l'instance empty n'a ni foyer ni session", async () => {
   const database = await createTempDatabase({ instance: "empty", env: {} });
   const storage = openStorage(database.path);

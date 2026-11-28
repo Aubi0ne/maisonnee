@@ -24,6 +24,8 @@ type PasskeyBody = {
   deviceName: string;
   createdAt: string;
   lastUsedAt: string | null;
+  createdAgoSeconds: number;
+  lastUsedAgoSeconds: number | null;
 };
 
 /** Alex vient de créer le foyer depuis son iPhone ; Sam (teinte 2) est un second membre. */
@@ -198,12 +200,18 @@ test("la liste des passkeys donne l'appareil, la date d'ajout et le dernier usag
       deviceName: "iPhone · Safari",
       createdAt: "2026-11-24T08:00:00Z",
       lastUsedAt: null,
+      createdAgoSeconds: 0,
+      lastUsedAgoSeconds: null,
     },
   ]);
 
   t.advance({ hours: 2 });
   await signIn(t, authenticator);
-  expect((await listPasskeys(t, cookie))[0]?.lastUsedAt).toBe("2026-11-24T10:00:00Z");
+  t.advance({ minutes: 5 });
+  const [after] = await listPasskeys(t, cookie);
+  expect(after?.lastUsedAt).toBe("2026-11-24T10:00:00Z");
+  expect(after?.createdAgoSeconds).toBe(2 * 3600 + 300);
+  expect(after?.lastUsedAgoSeconds).toBe(300);
 });
 
 test("on ne voit que ses propres passkeys", async () => {

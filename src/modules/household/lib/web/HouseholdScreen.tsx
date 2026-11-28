@@ -5,7 +5,7 @@ import { LargeTitle } from "../../../../web/components/ui/LargeTitle";
 import { ListRow, ListSection } from "../../../../web/components/ui/ListSection";
 import { Skeleton } from "../../../../web/components/ui/Skeleton";
 import { fr } from "../../../../web/lib/i18n/fr";
-import { LogoutButton, MemberAvatar, meQuery } from "../../../auth/web";
+import { MemberAvatar, meQuery } from "../../../auth/web";
 
 export function HouseholdScreen() {
   const { data: me } = useQuery(meQuery);
@@ -23,7 +23,12 @@ export function HouseholdScreen() {
             </ListSection>
             <ListSection title={memberSection}>
               <ListRow>
-                <Avatar name={me.member.name} tint={me.member.tint} size={44} />
+                <Avatar
+                  name={me.member.name}
+                  tint={me.member.tint}
+                  emoji={me.member.avatar.kind === "emoji" ? me.member.avatar.emoji : undefined}
+                  size={44}
+                />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate font-medium">{me.member.name}</span>
                   <span className="text-footnote text-label-2">{role[me.member.role]}</span>
@@ -34,9 +39,6 @@ export function HouseholdScreen() {
         ) : (
           <Skeleton className="h-32 w-full rounded-row" />
         )}
-        <div className="mt-auto">
-          <LogoutButton />
-        </div>
       </ScreenContent>
     </>
   );
