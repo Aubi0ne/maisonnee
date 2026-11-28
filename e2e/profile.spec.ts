@@ -10,7 +10,7 @@ const openProfile = (page: Page) => page.getByRole("button", { name: fr.profile.
 const passkeyRows = (page: Page) =>
   sheet(page).getByRole("region", { name: fr.profile.passkeys.title }).getByRole("listitem");
 
-/** Authentificateur virtuel CDP : ctap2, interne, clé résidente, vérification utilisateur. */
+/** Authentificateur virtuel CDP : ctap2, interne, clé résidente, `userVerification` requise. */
 async function addVirtualAuthenticator(page: Page) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("WebAuthn.enable");

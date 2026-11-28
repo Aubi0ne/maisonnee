@@ -87,7 +87,7 @@ test("un nom vide ou de plus de 30 caractères est refusé en 400", async () => 
   expect((await getMe(t, cookie)).member.name).toBe("Alex");
 });
 
-test("le nom d'un autre membre actif est refusé en 409, sans tenir compte de la casse", async () => {
+test("le nom d'un autre membre actif est refusé en 409, sans distinguer majuscules et minuscules", async () => {
   const { t, cookie } = await household();
 
   const res = await patch(t, cookie, { name: "sAM" });
@@ -221,7 +221,7 @@ test("on ne voit que ses propres passkeys", async () => {
   expect((await listPasskeys(t, cookie)).map((p) => p.id)).not.toContain(sam.passkeyId);
 });
 
-test("les options d'ajout exigent la vérification utilisateur et excluent les passkeys existantes", async () => {
+test("les options d'ajout exigent `userVerification` et excluent les passkeys existantes", async () => {
   const { t, cookie, authenticator } = await household();
 
   const res = await t.send("/api/me/passkeys/options", { method: "POST", json: {}, cookie });
