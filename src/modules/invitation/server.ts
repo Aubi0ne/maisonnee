@@ -34,6 +34,7 @@ import {
   invitationExpiresAt,
   JoinInput,
   JoinPreviewInput,
+  remainingWholeDays,
   validateInvitationLabel,
   type InvitationView,
   type JoinFailure,
@@ -43,12 +44,19 @@ import {
 const newToken = () =>
   Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
 
-export const toInvitationView = (invitation: StoredInvitation): InvitationView => ({
-  id: invitation.id,
-  label: invitation.label ?? null,
-  createdAt: invitation.createdAt.toString(),
-  expiresAt: invitationExpiresAt(invitation.createdAt).toString(),
-});
+export const toInvitationView = (
+  invitation: StoredInvitation,
+  now: Temporal.Instant,
+): InvitationView => {
+  const expiresAt = invitationExpiresAt(invitation.createdAt);
+  return {
+    id: invitation.id,
+    label: invitation.label ?? null,
+    createdAt: invitation.createdAt.toString(),
+    expiresAt: expiresAt.toString(),
+    expiresInDays: remainingWholeDays(expiresAt, now),
+  };
+};
 
 export type CreateInvitationResult =
   | {
@@ -85,13 +93,16 @@ export function createInvitation(
   return {
     ok: true,
     token,
-    invitation: toInvitationView({
-      id,
-      householdId: admin.householdId,
-      createdBy: admin.id,
-      label: label.label,
-      createdAt: now,
-    }),
+    invitation: toInvitationView(
+      {
+        id,
+        householdId: admin.householdId,
+        createdBy: admin.id,
+        label: label.label,
+        createdAt: now,
+      },
+      now,
+    ),
   };
 }
 
@@ -210,9 +221,13 @@ export function invitationRoutes(deps: AuthDeps) {
     .get("/invitations", (c) => {
       const member = currentMember(c, deps);
       if (!member) return c.json({ error: "unauthorized" } as const, 401);
-      const pending = storage.listPendingInvitations(member.householdId, clock());
+      const now = clock();
+      const pending = storage.listPendingInvitations(member.householdId, now);
       const full = householdIsFull(storage.listMembers(member.householdId).length, pending.length);
-      return c.json({ invitations: pending.map(toInvitationView), full }, 200);
+      return c.json(
+        { invitations: pending.map((invitation) => toInvitationView(invitation, now)), full },
+        200,
+      );
     })
 
     .post("/invitations", jsonBody(CreateInvitationInput), (c) => {

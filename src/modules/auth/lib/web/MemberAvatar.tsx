@@ -6,5 +6,11 @@ import { meQuery } from "./queries";
 export function MemberAvatar() {
   const { data: me } = useQuery(meQuery);
   if (!me) return null;
-  return <Avatar name={me.member.name} tint={me.member.tint} />;
+  return (
+    <Avatar
+      name={me.member.name}
+      tint={me.member.tint}
+      emoji={me.member.avatar.kind === "emoji" ? me.member.avatar.emoji : undefined}
+    />
+  );
 }

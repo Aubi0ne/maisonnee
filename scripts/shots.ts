@@ -21,10 +21,12 @@ try {
 
   const baseUrls: Partial<Record<Instance, string>> = {};
   const sessions: Partial<Record<Instance, string>> = {};
+  const invitations: Partial<Record<Instance, string>> = {};
   for (const instance of new Set(screens.map((s) => s.instance))) {
     const database = await createTempDatabase({ instance });
     cleanup.add(database.cleanup);
     if (database.sessionToken) sessions[instance] = database.sessionToken;
+    if (database.invitationToken) invitations[instance] = database.invitationToken;
     const server = await startServer(database.path);
     cleanup.add(server.stop);
     baseUrls[instance] = server.baseUrl;
@@ -39,6 +41,7 @@ try {
         SHOTS_DIR: shotsDir,
         SHOTS_BASE_URLS: JSON.stringify(baseUrls),
         SHOTS_SESSIONS: JSON.stringify(sessions),
+        SHOTS_INVITATIONS: JSON.stringify(invitations),
       },
       stdio: ["inherit", "inherit", "inherit"],
     },

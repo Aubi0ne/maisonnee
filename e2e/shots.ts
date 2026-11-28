@@ -16,6 +16,9 @@ const baseUrls: Partial<Record<Instance, string>> = JSON.parse(
 const sessions: Partial<Record<Instance, string>> = JSON.parse(
   process.env["SHOTS_SESSIONS"] ?? "{}",
 );
+const invitationTokens: Partial<Record<Instance, string>> = JSON.parse(
+  process.env["SHOTS_INVITATIONS"] ?? "{}",
+);
 
 for (const screen of screens) {
   for (const theme of ["light", "dark"] as const) {
@@ -39,7 +42,11 @@ for (const screen of screens) {
         value: theme,
       });
 
-      await page.goto(new URL(screen.path, baseUrl).href);
+      const path =
+        typeof screen.path === "function"
+          ? screen.path({ invitationToken: invitationTokens[screen.instance] })
+          : screen.path;
+      await page.goto(new URL(path, baseUrl).href);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await page.waitForLoadState("networkidle");
       await screen.prepare?.(page);

@@ -11,7 +11,13 @@ import {
 } from "../../testing";
 
 type InvitationList = {
-  invitations: { id: string; label: string | null; createdAt: string; expiresAt: string }[];
+  invitations: {
+    id: string;
+    label: string | null;
+    createdAt: string;
+    expiresAt: string;
+    expiresInDays: number;
+  }[];
   full: boolean;
 };
 
@@ -27,7 +33,13 @@ test("un admin crée une invitation : un lien à usage unique, valable 7 jours",
   expect(res.status).toBe(201);
   const body = (await res.json()) as {
     token: string;
-    invitation: { id: string; label: string; createdAt: string; expiresAt: string };
+    invitation: {
+      id: string;
+      label: string;
+      createdAt: string;
+      expiresAt: string;
+      expiresInDays: number;
+    };
   };
   expect(body.token.length).toBeGreaterThanOrEqual(43);
   expect(body.invitation).toEqual({
@@ -35,6 +47,7 @@ test("un admin crée une invitation : un lien à usage unique, valable 7 jours",
     label: "Camille",
     createdAt: "2026-11-24T08:00:00Z",
     expiresAt: "2026-12-01T08:00:00Z",
+    expiresInDays: 7,
   });
 });
 
@@ -59,6 +72,7 @@ test("la liste des invitations en attente ne montre jamais le jeton, même à un
         label: "Camille",
         createdAt: "2026-11-24T08:00:00Z",
         expiresAt: "2026-12-01T08:00:00Z",
+        expiresInDays: 7,
       },
     ],
     full: false,

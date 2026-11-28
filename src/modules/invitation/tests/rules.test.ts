@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import { AVATAR_EMOJIS, HOUSEHOLD_CAPACITY, householdIsFull } from "../../household";
 import {
-  INVITATION_TTL,
+  INVITATION_TTL_DAYS,
   invitationExpiresAt,
   invitationState,
+  remainingWholeDays,
   validateInvitationLabel,
 } from "../index";
 
@@ -22,7 +23,7 @@ const instants = [
 ];
 
 test("une invitation expire 7 jours après sa création", () => {
-  expect(INVITATION_TTL.total("hours")).toBe(7 * 24);
+  expect(INVITATION_TTL_DAYS).toBe(7);
   expect(invitationExpiresAt(CREATED).toString()).toBe("2026-12-01T08:00:00Z");
 });
 
@@ -50,7 +51,7 @@ test("une invitation révoquée reste révoquée, même après expiration", () =
   }
 });
 
-test("une invitation utilisée puis révoquée (ou l'inverse) compte comme utilisée", () => {
+test("une invitation utilisée puis révoquée (ou l'inverse) reste utilisée", () => {
   const both = { createdAt: CREATED, usedAt: CREATED, revokedAt: CREATED };
 
   expect(invitationState(both, CREATED)).toBe("used");
@@ -72,7 +73,7 @@ test("le foyer est complet quand membres actifs et invitations en attente atteig
   }
 });
 
-test("la grille d'avatars compte une trentaine d'emojis distincts, dont 🦊 et 🐼", () => {
+test("la grille d'avatars contient une trentaine d'emojis distincts, dont 🦊 et 🐼", () => {
   expect(AVATAR_EMOJIS.length).toBeGreaterThanOrEqual(28);
   expect(AVATAR_EMOJIS.length).toBeLessThanOrEqual(32);
   expect(new Set(AVATAR_EMOJIS).size).toBe(AVATAR_EMOJIS.length);
@@ -86,4 +87,14 @@ test("le « Pour qui ? » est optionnel, rogné, et limité à 30 caractères", 
   expect(validateInvitationLabel("  Camille ")).toEqual({ ok: true, label: "Camille" });
   expect(validateInvitationLabel("a".repeat(30))).toEqual({ ok: true, label: "a".repeat(30) });
   expect(validateInvitationLabel("a".repeat(31))).toEqual({ ok: false, reason: "too_long" });
+});
+
+test("les jours restants avant expiration sont des jours entiers, jamais négatifs", () => {
+  const expiresAt = invitationExpiresAt(CREATED);
+
+  expect(remainingWholeDays(expiresAt, CREATED)).toBe(7);
+  expect(remainingWholeDays(expiresAt, CREATED.add({ hours: 24 }))).toBe(6);
+  expect(remainingWholeDays(expiresAt, CREATED.add({ hours: 6 * 24 + 1 }))).toBe(0);
+  expect(remainingWholeDays(expiresAt, expiresAt)).toBe(0);
+  expect(remainingWholeDays(expiresAt, expiresAt.add({ hours: 5 }))).toBe(0);
 });

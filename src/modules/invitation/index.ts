@@ -6,8 +6,11 @@
 import { z } from "zod";
 import { MEMBER_NAME_MAX } from "../household";
 
-/** Durée de validité d'une invitation, depuis sa création. */
-export const INVITATION_TTL = Temporal.Duration.from({ hours: 7 * 24 });
+/**
+ * Durée de validité d'une invitation, depuis sa création. En jours plutôt qu'en `Temporal.Duration` :
+ * ce module est aussi chargé par le navigateur, qui n'a pas forcément `Temporal` au chargement.
+ */
+export const INVITATION_TTL_DAYS = 7;
 /** Longueur maximale du « Pour qui ? » (un prénom : même limite qu'un nom de membre). */
 export const INVITATION_LABEL_MAX = MEMBER_NAME_MAX;
 
@@ -20,7 +23,13 @@ export type InvitationTimes = {
 };
 
 export function invitationExpiresAt(createdAt: Temporal.Instant): Temporal.Instant {
-  return createdAt.add(INVITATION_TTL);
+  return createdAt.add({ hours: INVITATION_TTL_DAYS * 24 });
+}
+
+/** Jours entiers avant l'expiration (0 : moins d'un jour) ; jamais négatif. */
+export function remainingWholeDays(expiresAt: Temporal.Instant, now: Temporal.Instant): number {
+  const hours = now.until(expiresAt, { largestUnit: "hours" }).total("hours");
+  return Math.max(0, Math.floor(hours / 24));
 }
 
 /**
@@ -87,6 +96,8 @@ export type InvitationView = {
   readonly label: string | null;
   readonly createdAt: string;
   readonly expiresAt: string;
+  /** Jours entiers restants à l'instant de la réponse (0 : moins d'un jour). */
+  readonly expiresInDays: number;
 };
 
 /** Ce que la page « Rejoindre » montre d'une invitation en attente. */
