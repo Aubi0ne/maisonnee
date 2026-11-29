@@ -79,6 +79,81 @@ export const fr = {
     revokeDescription: "Le lien ne servira plus. Tu pourras en créer un nouveau.",
     revokeConfirm: "Révoquer l’invitation",
     revokeFailed: "La révocation n’a pas abouti. Réessaie dans un instant.",
+    openMember: (name: string) => `Ouvrir la fiche de ${name}`,
+  },
+  member: {
+    sheetTitle: "Fiche du membre",
+    close: "Fermer",
+    joinedOn: (date: string) => `Dans le foyer depuis le ${date}`,
+    /** Mois du jour d'arrivée (`AAAA-MM-JJ` côté serveur) : le navigateur n'a pas besoin de `Date`. */
+    months: [
+      "janvier",
+      "février",
+      "mars",
+      "avril",
+      "mai",
+      "juin",
+      "juillet",
+      "août",
+      "septembre",
+      "octobre",
+      "novembre",
+      "décembre",
+    ],
+    loadFailed: "Cette fiche n’a pas pu être chargée. Réessaie dans un instant.",
+    promote: "Promouvoir admin",
+    demote: "Rétrograder en membre",
+    lastAdmin: "Le foyer doit garder au moins un admin",
+    remove: (name: string) => `Retirer ${name} du foyer`,
+    removeTitle: (name: string) => `Retirer ${name} du foyer ?`,
+    removeDescription: (name: string) =>
+      `${name} ne pourra plus se connecter ; son nom restera dans l’historique. Une nouvelle invitation lui permettra de revenir.`,
+    removed: (name: string) => `${name} a été retiré du foyer`,
+    errors: {
+      failed: "Ça n’a pas pu aboutir pour l’instant. Réessaie dans un instant.",
+      lastAdmin: "Le foyer doit garder au moins un admin",
+      notFound: "Ce membre ne fait plus partie du foyer.",
+    },
+  },
+  recoveryLink: {
+    create: "Générer un lien de récupération",
+    creating: "Création…",
+    label: "Lien de récupération",
+    help: "Ce lien ne s’affiche qu’une fois, valable 24 h. Un nouveau lien remplace celui-ci.",
+    share: "Partager",
+    shareTitle: "Retrouve ton accès à Maisonnée",
+    copied: "Lien copié",
+    errors: {
+      failed: "Ça n’a pas pu aboutir pour l’instant. Réessaie dans un instant.",
+      shareFailed: "Le partage n’a pas abouti. Copie le lien à la main.",
+    },
+  },
+  recovery: {
+    title: "Retrouver ton accès",
+    hello: (name: string) => `Bonjour ${name}`,
+    intro:
+      "Crée une passkey sur cet appareil pour retrouver ton accès. Tes autres passkeys restent valables.",
+    submit: "Créer ma passkey",
+    submitting: "Création…",
+    loading: "Chargement du lien…",
+    signOutFirst: {
+      title: "Déconnecte-toi d’abord pour utiliser ce lien",
+      description: "Cet appareil est déjà connecté. Le lien reste valable une fois déconnecté.",
+      openApp: "Ouvrir l’app",
+    },
+    invalid: {
+      recovery_not_found: "Ce lien n’est pas valide. Demande-en un nouveau à un admin.",
+      recovery_expired: "Ce lien a expiré, demande-en un nouveau à un admin.",
+      recovery_used: "Ce lien a déjà servi, demande-en un nouveau à un admin.",
+      unavailable: "Impossible de joindre le serveur pour l’instant.",
+      retry: "Réessayer",
+    },
+    errors: {
+      cancelled:
+        "La création de la passkey a été interrompue. Rien n’est perdu : tu peux réessayer quand tu veux.",
+      exists: "Cet appareil a déjà une passkey pour ce foyer : essaie de te connecter.",
+      failed: "Ça n’a pas pu aboutir pour l’instant. Réessaie dans un instant.",
+    },
   },
   profile: {
     /** Libellé de l'avatar du `LargeTitle`, qui ouvre la sheet. */

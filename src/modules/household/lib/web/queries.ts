@@ -1,12 +1,12 @@
 import { queryOptions, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../../../web/lib/api";
 import { meQuery } from "../../../auth/web";
-import type { MemberView, UpdateProfileInput } from "../../index";
+import type { HouseholdMemberView, Role, UpdateProfileInput } from "../../index";
 
 /** Les membres du foyer (visibles de tout membre connecté). */
 export const membersQuery = queryOptions({
   queryKey: ["household", "members"],
-  queryFn: async (): Promise<readonly MemberView[]> => {
+  queryFn: async (): Promise<readonly HouseholdMemberView[]> => {
     const res = await api.household.$get();
     if (!res.ok) throw new Error(`GET /api/household : ${res.status}`);
     return (await res.json()).members;
@@ -50,5 +50,51 @@ export function useUpdateProfile() {
       queryClient.invalidateQueries({ queryKey: membersQuery.queryKey, exact: true }),
     ]);
     return outcome;
+  };
+}
+
+export type MemberChangeOutcome =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: "last_admin" | "not_found" | "failed" };
+
+async function sendMemberChange(
+  request: () => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>,
+): Promise<MemberChangeOutcome> {
+  try {
+    const res = await request();
+    if (res.ok) return { ok: true };
+    if (res.status === 404) return { ok: false, reason: "not_found" };
+    if (res.status === 409) {
+      const { error } = (await res.json().catch(() => ({}))) as { error?: string };
+      if (error === "last_admin") return { ok: false, reason: "last_admin" };
+    }
+    return { ok: false, reason: "failed" };
+  } catch {
+    return { ok: false, reason: "failed" };
+  }
+}
+
+/**
+ * Un admin promeut ou rétrograde un membre, ou le retire du foyer. Dans tous les cas la liste du
+ * Foyer, `meQuery` (son propre rôle, les teintes libres) et les invitations (le retrait révoque
+ * celles du membre) sont invalidées : l'écran reflète ce que le serveur a décidé.
+ */
+export function useMemberChanges() {
+  const queryClient = useQueryClient();
+  async function settle(outcome: MemberChangeOutcome): Promise<MemberChangeOutcome> {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: meQuery.queryKey, exact: true }),
+      queryClient.invalidateQueries({ queryKey: membersQuery.queryKey, exact: true }),
+      queryClient.invalidateQueries({ queryKey: ["invitations"] }),
+    ]);
+    return outcome;
+  }
+  return {
+    changeRole: async (id: string, role: Role) =>
+      settle(
+        await sendMemberChange(() => api.members[":id"].$patch({ param: { id }, json: { role } })),
+      ),
+    remove: async (id: string) =>
+      settle(await sendMemberChange(() => api.members[":id"].$delete({ param: { id } }))),
   };
 }

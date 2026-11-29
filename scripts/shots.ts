@@ -22,11 +22,17 @@ try {
   const baseUrls: Partial<Record<Instance, string>> = {};
   const sessions: Partial<Record<Instance, string>> = {};
   const invitations: Partial<Record<Instance, string>> = {};
+  const recoveries: Partial<Record<Instance, string>> = {};
   for (const instance of new Set(screens.map((s) => s.instance))) {
-    const database = await createTempDatabase({ instance });
+    // `recuperation` : le lien de Sam est généré ici, sans toucher au contenu de démo de base.
+    const database = await createTempDatabase({
+      instance,
+      ...(instance === "demo" ? { recoveryLinkFor: "Sam" } : {}),
+    });
     cleanup.add(database.cleanup);
     if (database.sessionToken) sessions[instance] = database.sessionToken;
     if (database.invitationToken) invitations[instance] = database.invitationToken;
+    if (database.recoveryToken) recoveries[instance] = database.recoveryToken;
     const server = await startServer(database.path);
     cleanup.add(server.stop);
     baseUrls[instance] = server.baseUrl;
@@ -42,6 +48,7 @@ try {
         SHOTS_BASE_URLS: JSON.stringify(baseUrls),
         SHOTS_SESSIONS: JSON.stringify(sessions),
         SHOTS_INVITATIONS: JSON.stringify(invitations),
+        SHOTS_RECOVERIES: JSON.stringify(recoveries),
       },
       stdio: ["inherit", "inherit", "inherit"],
     },

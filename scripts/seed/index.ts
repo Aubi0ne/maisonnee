@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { systemClock, type Clock } from "../../src/modules/clock";
+import { issueRecoveryLinkByName } from "../../src/modules/recovery/server";
 import { openStorage, type Storage } from "../../src/modules/storage/server";
 import { demoContent } from "./content";
 
@@ -37,6 +38,8 @@ export type TempDatabase = {
   sessionToken?: string | undefined;
   /** Jeton de l'invitation « Pour Camille » (instance `demo` seulement). */
   invitationToken?: string | undefined;
+  /** Jeton du lien de récupération demandé par `recoveryLinkFor` (instance `demo` seulement). */
+  recoveryToken?: string | undefined;
   /** Supprime la base et son dossier temporaire ; idempotent. */
   cleanup: () => void;
 };
@@ -47,6 +50,11 @@ export type CreateTempDatabaseOptions = {
   clock?: Clock;
   /** Contenu de l'instance `demo` ; par défaut `demoContent`. */
   seeders?: readonly Seeder[];
+  /**
+   * Nom d'un membre de l'instance `demo` dont on génère un lien de récupération, après le contenu
+   * de base (qui reste inchangé) : pour la capture de `/recuperation`.
+   */
+  recoveryLinkFor?: string;
 };
 
 export async function createTempDatabase({
@@ -54,6 +62,7 @@ export async function createTempDatabase({
   env = process.env,
   clock = systemClock,
   seeders = demoContent,
+  recoveryLinkFor,
 }: CreateTempDatabaseOptions): Promise<TempDatabase> {
   if (env["NODE_ENV"] === "production") {
     throw new Error("Le seed démo refuse de tourner en production (NODE_ENV=production).");
@@ -63,6 +72,7 @@ export async function createTempDatabase({
   const cleanup = () => rmSync(dir, { recursive: true, force: true });
   const path = join(dir, "maisonnee.db");
   const seeded: SeedOutput = {};
+  let recoveryToken: string | undefined;
   try {
     const storage = openStorage(path);
     try {
@@ -70,6 +80,11 @@ export async function createTempDatabase({
         for (const seed of seeders) {
           const output = await seed({ storage, clock, seeded });
           Object.assign(seeded, output);
+        }
+        if (recoveryLinkFor !== undefined) {
+          const issued = issueRecoveryLinkByName(storage, clock, recoveryLinkFor);
+          if (!issued.ok) throw new Error(`Aucun membre « ${recoveryLinkFor} » dans la démo.`);
+          recoveryToken = issued.token;
         }
       }
     } finally {
@@ -84,5 +99,6 @@ export async function createTempDatabase({
     cleanup,
     sessionToken: seeded.sessionToken,
     invitationToken: seeded.invitationToken,
+    recoveryToken,
   };
 }

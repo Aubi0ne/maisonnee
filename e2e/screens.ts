@@ -13,6 +13,8 @@ export type ScreenAuth = "none" | "alex";
 export type ScreenContext = {
   /** Jeton en clair de l'invitation « Pour Camille » (fragment de `/rejoindre`). */
   invitationToken?: string | undefined;
+  /** Jeton en clair du lien de récupération de Sam (fragment de `/recuperation`). */
+  recoveryToken?: string | undefined;
 };
 
 export type Screen = {
@@ -157,6 +159,30 @@ export const screens: readonly Screen[] = [
       await title(fr.join.title)(page);
       await expect(page.getByLabel(fr.join.name.label)).toHaveValue("Camille");
     },
+  },
+  {
+    name: "membre-sheet",
+    path: "/foyer",
+    instance: "demo",
+    auth: "alex",
+    prepare: async (page) => {
+      await openAndSettle(
+        fr.household.openMember("Sam"),
+        (current) => current.getByRole("dialog", { name: fr.member.sheetTitle }),
+        fr.household.title,
+      )(page);
+      await page
+        .getByRole("dialog", { name: fr.member.sheetTitle })
+        .getByRole("button", { name: fr.recoveryLink.create })
+        .waitFor();
+    },
+  },
+  {
+    name: "recuperation",
+    path: ({ recoveryToken }) => `/recuperation#${recoveryToken ?? ""}`,
+    instance: "demo",
+    auth: "none",
+    prepare: title(fr.recovery.hello("Sam")),
   },
   {
     name: "catalogue",

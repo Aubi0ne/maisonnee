@@ -2,8 +2,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { setSignedIn } from "../modules/auth/web";
 import { captureInstallPrompt } from "../modules/install/web";
 import { MotionProvider } from "./components/ui/motion";
+import { onSessionLost } from "./lib/api";
 import { fr } from "./lib/i18n/fr";
 import { registerServiceWorker } from "./lib/serviceWorker";
 import { routeTree } from "./routeTree.gen";
@@ -17,6 +19,13 @@ declare module "@tanstack/react-router" {
     router: typeof router;
   }
 }
+
+// Une requête qui reçoit 401 (membre retiré, session expirée) renvoie vers `/bienvenue`.
+onSessionLost(() => {
+  queryClient.clear();
+  setSignedIn(queryClient, null);
+  void router.navigate({ to: "/bienvenue" });
+});
 
 document.title = fr.app.name;
 captureInstallPrompt();
