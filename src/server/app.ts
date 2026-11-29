@@ -5,6 +5,7 @@ import type { Clock } from "../modules/clock";
 import { invitationRoutes } from "../modules/invitation/server";
 import { recoveryRoutes } from "../modules/recovery/server";
 import type { Storage } from "../modules/storage/server";
+import { tasksRoutes } from "../modules/tasks/server";
 
 export type AppDeps = {
   readonly storage: Storage;
@@ -31,7 +32,8 @@ function apiRoutes(deps: AppDeps) {
     })
     .route("/", authRoutes(deps))
     .route("/", invitationRoutes(deps))
-    .route("/", recoveryRoutes(deps));
+    .route("/", recoveryRoutes(deps))
+    .route("/", tasksRoutes(deps));
 }
 
 /** Un chemin d'asset (`/assets/…` ou segment final avec extension), pas une route de la PWA. */

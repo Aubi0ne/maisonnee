@@ -27,6 +27,8 @@ export type SeedOutput = {
   sessionToken?: string;
   /** Identifiant d'Alex, admin du foyer de démo : les seeders suivants agissent en son nom. */
   adminId?: string;
+  /** Identifiant de Sam, membre du foyer de démo : les tâches de la démo lui en donnent. */
+  samId?: string;
   /** Jeton en clair de l'invitation en attente « Pour Camille » (page `/rejoindre#<jeton>`). */
   invitationToken?: string;
 };

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { fixedClock, systemClock } from "../../src/modules/clock";
 import { openStorage } from "../../src/modules/storage/server";
 import { createApp } from "../../src/server/app";
+import type { TasksPayload } from "../../src/modules/tasks";
 import { createTempDatabase, DEMO_FROZEN_NOW } from "./index";
 
 const ORIGIN = "http://localhost:3000";
@@ -181,6 +182,48 @@ test("l'instance demo seedée avec DEMO_FROZEN_NOW produit des dates déterminis
       ],
       full: false,
     });
+  } finally {
+    storage.close();
+    database.cleanup();
+  }
+});
+
+test("l'instance demo à l'horloge figée contient les tâches de la maquette d'Aujourd'hui", async () => {
+  const clock = fixedClock(Temporal.Instant.from(DEMO_FROZEN_NOW));
+  const database = await createTempDatabase({ instance: "demo", env: {}, clock });
+  const storage = openStorage(database.path);
+  try {
+    const app = createApp({ storage, clock, rpId: "localhost", origin: ORIGIN });
+    const res = await app.request("/api/tasks", {
+      headers: { cookie: `__Host-session=${database.sessionToken}` },
+    });
+    const payload = (await res.json()) as TasksPayload;
+    const byTitle = new Map(payload.tasks.map((task) => [task.title, task]));
+
+    expect(payload.today).toBe("2026-11-24");
+    expect(payload.todayLabel).toBe("Mardi 24 novembre");
+    expect([...byTitle.keys()]).toEqual([
+      "Poubelle jaune",
+      "Lessive",
+      "Promenade du chien",
+      "Lancer le Roomba",
+      "Vaisselle du midi",
+      "Recharger le poêle",
+      "Courses (Jow)",
+      "Réparer le vélo",
+      "Récupérer le colis",
+    ]);
+    expect(byTitle.get("Poubelle jaune")?.state.section).toBe("late");
+    expect(byTitle.get("Lessive")?.state.section).toBe("todo");
+    expect(byTitle.get("Promenade du chien")?.state.reason).toBe("Tous les jours");
+    expect(byTitle.get("Lancer le Roomba")?.state.reason).toBe("3 j sans · max 3 j");
+    expect(byTitle.get("Vaisselle du midi")?.state.reason).toBe("Faite à 13:20");
+    expect(byTitle.get("Recharger le poêle")?.state.reason).toBe(
+      "Faite par Sam à 15:10 · coup de main",
+    );
+    expect(byTitle.get("Courses (Jow)")?.state.section).toBe("tomorrow");
+    expect(byTitle.get("Réparer le vélo")?.state.section).toBe("todo");
+    expect(byTitle.get("Récupérer le colis")?.state.section).toBe("hidden");
   } finally {
     storage.close();
     database.cleanup();

@@ -107,7 +107,29 @@ export const screens: readonly Screen[] = [
     auth: "alex",
     prepare: title(fr.install.title),
   },
-  { name: "aujourdhui", path: "/", instance: "demo", auth: "alex", prepare: title(fr.today.title) },
+  {
+    name: "aujourd-hui",
+    path: "/",
+    instance: "demo",
+    auth: "alex",
+    fullPage: true,
+    prepare: async (page) => {
+      await title(fr.today.title)(page);
+      await page.getByText("Lancer le Roomba").waitFor();
+    },
+  },
+  {
+    name: "aujourd-hui-foyer",
+    path: "/",
+    instance: "demo",
+    auth: "alex",
+    fullPage: true,
+    prepare: async (page) => {
+      await title(fr.today.title)(page);
+      await page.getByRole("radio", { name: fr.tabs.household }).click();
+      await page.getByText("Réparer le vélo").waitFor();
+    },
+  },
   {
     name: "taches",
     path: "/taches",
