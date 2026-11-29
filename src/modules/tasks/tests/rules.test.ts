@@ -1,5 +1,14 @@
 import { expect, test } from "bun:test";
-import { assert, integer, property, uniqueArray } from "fast-check";
+import {
+  array,
+  assert,
+  boolean,
+  constantFrom,
+  integer,
+  property,
+  record,
+  uniqueArray,
+} from "fast-check";
 import {
   canCancelCompletion,
   formatDayLabel,
@@ -448,4 +457,42 @@ test("un rythme de jours fixes vide ne produit aucun jour prévu", () => {
   });
   const state = stateOn(task, [], DAY.add({ days: 3 }));
   expect(state.isDue).toBe(false);
+});
+
+test("quelle que soit la liste, la bannière vaut X faites sur X + les restantes dues", () => {
+  const outcome = record({
+    done: boolean(),
+    section: constantFrom(
+      "late" as const,
+      "todo" as const,
+      "done" as const,
+      "tomorrow" as const,
+      "hidden" as const,
+    ),
+  });
+  assert(
+    property(array(outcome, { maxLength: 20 }), (outcomes) => {
+      const states = outcomes.map(({ done, section }) => ({
+        isDue: section === "late" || section === "todo",
+        isOverdue: section === "late",
+        isTomorrow: section === "tomorrow",
+        isDoneToday: done,
+        section,
+        reason: "",
+      }));
+      const done = states.filter((state) => state.isDoneToday).length;
+      const late = states.filter((state) => state.section === "late").length;
+      const todo = states.filter((state) => state.section === "todo").length;
+      const tomorrow = states.filter((state) => state.section === "tomorrow").length;
+
+      expect(summarizeToday(states)).toEqual({
+        done,
+        remaining: late + todo,
+        total: done + late + todo,
+        late,
+        tomorrow,
+      });
+    }),
+    { numRuns: 100 },
+  );
 });
