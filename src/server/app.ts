@@ -15,17 +15,20 @@ export type AppDeps = {
   readonly origin: string;
   /** Dossier de la PWA buildée (`dist/web`) à servir hors `/api` ; absent en dev (Vite s'en charge). */
   readonly webRoot?: string | undefined;
+  /** Signale une horloge figée sur `/api/health` (ADR 0016). */
+  readonly frozenClock?: boolean | undefined;
 };
 
 function apiRoutes(deps: AppDeps) {
-  const { storage, origin } = deps;
+  const { storage, origin, frozenClock } = deps;
   return new Hono()
     .use(originGuard(origin))
-    .get("/health", (c) =>
-      storage.isAvailable()
-        ? c.json({ status: "ok", db: "ok" } as const, 200)
-        : c.json({ status: "error", db: "error" } as const, 503),
-    )
+    .get("/health", (c) => {
+      if (!storage.isAvailable()) return c.json({ status: "error", db: "error" } as const, 503);
+      return frozenClock
+        ? c.json({ status: "ok", db: "ok", frozenClock: true } as const, 200)
+        : c.json({ status: "ok", db: "ok" } as const, 200);
+    })
     .route("/", authRoutes(deps))
     .route("/", invitationRoutes(deps))
     .route("/", recoveryRoutes(deps));

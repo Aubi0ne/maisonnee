@@ -4,6 +4,7 @@
 import { expect, test } from "@playwright/test";
 import { join } from "node:path";
 import type { Instance } from "../scripts/seed";
+import { DEMO_FROZEN_NOW } from "../scripts/seed/frozenNow";
 import { THEME_STORAGE_KEY } from "../src/web/lib/theme";
 import { screens } from "./screens";
 import { setSessionCookie } from "./session";
@@ -40,6 +41,8 @@ for (const screen of screens) {
         }
         await setSessionCookie(page, token, baseUrl);
       }
+      // Playwright tourne sous Node (sans `Temporal` global) ; `setFixedTime` accepte l'ISO UTC sans `Date`.
+      await page.clock.setFixedTime(DEMO_FROZEN_NOW);
       await page.emulateMedia({ colorScheme: theme });
       await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), {
         key: THEME_STORAGE_KEY,

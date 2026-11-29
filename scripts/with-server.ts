@@ -4,9 +4,10 @@
 // pour les parcours qui ont besoin d'un foyer déjà là. Un foyer n'existe qu'une fois par instance :
 // `BASE_URL` reste vide pour les parcours de création.
 // Usage : bun scripts/with-server.ts <commande> [args…]   (utilisé par `e2e`)
+import { fixedClock } from "../src/modules/clock";
 import { createCleanup } from "./lib/cleanup";
 import { assertBuilt, startServer } from "./lib/server";
-import { createTempDatabase } from "./seed";
+import { createTempDatabase, DEMO_FROZEN_NOW } from "./seed";
 
 const command = process.argv.slice(2);
 if (command.length === 0) {
@@ -18,14 +19,15 @@ const cleanup = createCleanup();
 let exitCode = 1;
 try {
   assertBuilt();
-  const database = await createTempDatabase({ instance: "empty" });
+  const clock = fixedClock(Temporal.Instant.from(DEMO_FROZEN_NOW));
+  const database = await createTempDatabase({ instance: "empty", clock });
   cleanup.add(database.cleanup);
-  const server = await startServer(database.path);
+  const server = await startServer(database.path, { frozenNow: DEMO_FROZEN_NOW });
   cleanup.add(server.stop);
 
-  const demo = await createTempDatabase({ instance: "demo" });
+  const demo = await createTempDatabase({ instance: "demo", clock });
   cleanup.add(demo.cleanup);
-  const demoServer = await startServer(demo.path);
+  const demoServer = await startServer(demo.path, { frozenNow: DEMO_FROZEN_NOW });
   cleanup.add(demoServer.stop);
 
   const child = Bun.spawn(command, {

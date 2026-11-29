@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { systemClock } from "../modules/clock";
+import { fixedClock, systemClock } from "../modules/clock";
 import { openStorage } from "../modules/storage/server";
 import { createApp } from "./app";
 import { loadConfig, type Config } from "./config";
@@ -13,6 +13,12 @@ try {
   process.exit(1);
 }
 
+const frozenClock = config.frozenNow !== undefined;
+const clock = config.frozenNow ? fixedClock(config.frozenNow) : systemClock;
+if (config.frozenNow) {
+  console.warn(`ATTENTION : horloge figée sur ${config.frozenNow.toString()} (FROZEN_NOW)`);
+}
+
 mkdirSync(dirname(resolve(config.databasePath)), { recursive: true });
 const storage = openStorage(config.databasePath);
 
@@ -21,10 +27,11 @@ const storage = openStorage(config.databasePath);
 const webRoot = config.nodeEnv === "production" ? resolve("dist/web") : undefined;
 const app = createApp({
   storage,
-  clock: systemClock,
+  clock,
   rpId: config.rpId,
   origin: config.origin,
   webRoot,
+  frozenClock,
 });
 
 const server = Bun.serve({ port: config.port, fetch: app.fetch });
