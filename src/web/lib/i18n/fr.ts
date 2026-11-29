@@ -59,8 +59,26 @@ export const fr = {
   household: {
     title: "Foyer",
     nameLabel: "Foyer",
-    memberSection: "Toi",
+    memberSection: "Membres",
     role: { admin: "Admin", member: "Membre" },
+    loadFailed: "Le foyer n’a pas pu être chargé. Réessaie dans un instant.",
+    retry: "Réessayer",
+    invite: "Inviter",
+    full: "Le foyer est complet (8 membres)",
+    invitationsSection: "Invitations en attente",
+    invitationNoName: "Invitation sans nom",
+    expiresIn: (days: number) =>
+      days >= 2
+        ? `Expire dans ${days} jours`
+        : days === 1
+          ? "Expire dans 1 jour"
+          : "Expire dans moins d’un jour",
+    revoke: "Révoquer",
+    revokeTitle: (name: string) => `Révoquer l’invitation de ${name} ?`,
+    revokeTitleNoName: "Révoquer cette invitation ?",
+    revokeDescription: "Le lien ne servira plus. Tu pourras en créer un nouveau.",
+    revokeConfirm: "Révoquer l’invitation",
+    revokeFailed: "La révocation n’a pas abouti. Réessaie dans un instant.",
   },
   profile: {
     /** Libellé de l'avatar du `LargeTitle`, qui ouvre la sheet. */
@@ -166,6 +184,67 @@ export const fr = {
       failed: "Ça n’a pas pu aboutir pour l’instant. Réessaie dans un instant.",
     },
   },
+  invitation: {
+    sheetTitle: "Inviter quelqu’un",
+    label: "Pour qui ?",
+    placeholder: "Ex. Camille",
+    help: "Facultatif. Son prénom sera pré-rempli.",
+    create: "Créer le lien",
+    creating: "Création…",
+    linkLabel: "Lien d’invitation",
+    linkHelp:
+      "Ce lien ne s’affiche qu’une fois, valable 7 jours. Pour le renvoyer, révoque l’invitation puis crée-en une nouvelle.",
+    share: "Partager",
+    shareTitle: "Rejoins notre foyer sur Maisonnée",
+    copied: "Lien copié",
+    errors: {
+      tooLong: "Ce nom est un peu long : 30 caractères au plus.",
+      full: "Le foyer est complet : il n’y a plus de place pour une invitation.",
+      failed: "Ça n’a pas pu aboutir pour l’instant. Réessaie dans un instant.",
+      shareFailed: "Le partage n’a pas abouti. Copie le lien à la main.",
+    },
+  },
+  join: {
+    title: "Rejoindre le foyer",
+    intro: (inviter: string, household: string) => `${inviter} t’invite à rejoindre ${household}.`,
+    introAnonymous: (household: string) => `Tu es invité(e) à rejoindre ${household}.`,
+    name: {
+      label: "Ton prénom",
+      placeholder: "Ex. Camille",
+      help: "Visible par les autres membres du foyer.",
+    },
+    avatar: {
+      label: "Ton avatar",
+      initials: "Initiales",
+      emoji: "Emoji",
+      gridLabel: "Emojis disponibles",
+    },
+    submit: "Créer ma passkey",
+    submitting: "Création…",
+    loading: "Chargement de l’invitation…",
+    alreadyMember: {
+      title: "Tu fais déjà partie d’un foyer",
+      description: "Cet appareil est déjà connecté. Ce lien n’a rien à ajouter.",
+      openApp: "Ouvrir l’app",
+    },
+    invalid: {
+      invitation_not_found: "Ce lien n’est pas valide. Demande-en un nouveau.",
+      invitation_expired: "Ce lien a expiré, demande-en un nouveau.",
+      invitation_revoked: "Ce lien a été révoqué, demande-en un nouveau.",
+      invitation_used: "Ce lien a déjà servi, demande-en un nouveau.",
+      unavailable: "Impossible de joindre le serveur pour l’instant.",
+      retry: "Réessayer",
+    },
+    errors: {
+      nameEmpty: "Indique un prénom pour que le foyer te reconnaisse.",
+      nameTooLong: "Ce prénom est un peu long : 30 caractères au plus.",
+      nameTaken: "Ce prénom est déjà pris dans le foyer. Choisis-en un autre.",
+      full: "Le foyer est complet pour l’instant. Demande de l’aide à un admin.",
+      cancelled:
+        "La création de la passkey a été interrompue. Rien n’est perdu : tu peux réessayer quand tu veux.",
+      failed: "Ça n’a pas pu aboutir pour l’instant. Réessaie dans un instant.",
+    },
+  },
   login: {
     title: "Connexion",
     intro:
@@ -190,7 +269,6 @@ export const fr = {
     installing: "Installation…",
     continue: "Continuer",
     ios: {
-      stepsLabel: "Étapes d’installation",
       share: "Touche Partager dans la barre de Safari",
       addToHome: "Choisis « Sur l’écran d’accueil »",
       confirm: "Touche Ajouter, en haut à droite",
@@ -200,6 +278,8 @@ export const fr = {
     },
     unsupported:
       "Ce navigateur ne permet pas d’installer Maisonnée. Tu peux l’utiliser tel quel, depuis cet onglet.",
+    dismissed:
+      "Installation annulée. Tu pourras installer Maisonnée plus tard depuis le menu du navigateur.",
   },
   badge: {
     auto: "Déclenchement auto : l’app y pense",

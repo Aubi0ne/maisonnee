@@ -4,9 +4,10 @@
  * foyer sans cérémonie. Une instance n'accueille qu'un foyer (ADR 0011).
  */
 import type { Clock } from "../clock";
-import type { MemberPatch, NewPasskey, Storage } from "../storage/server";
+import type { MemberPatch, NewPasskey, Storage, StoredMember } from "../storage/server";
 import {
   availableTints,
+  avatarOf,
   firstFreeTint,
   isAvatarEmoji,
   validateMemberName,
@@ -14,6 +15,7 @@ import {
   type CreateHouseholdFailure as InvalidInput,
   type CreateHouseholdInput,
   type Me,
+  type MemberView,
   type UpdateProfileInput,
 } from "./index";
 
@@ -27,6 +29,8 @@ export type CreateHouseholdOptions = {
   /** Identifiant du futur admin, quand il est déjà connu (il sert de `user.id` WebAuthn). */
   readonly memberId?: string | undefined;
   readonly passkey?: NewPasskey | undefined;
+  /** Emoji de la grille d'avatars (le seed donne 🦊 à Alex) ; absent : initiales. */
+  readonly avatar?: string | undefined;
 };
 
 type HouseholdStorage = Pick<Storage, "createHousehold">;
@@ -49,6 +53,9 @@ export function createHousehold(
 ): CreateHouseholdResult {
   const valid = validateNewHousehold(input);
   if (!valid.ok) return valid;
+  if (options.avatar !== undefined && !isAvatarEmoji(options.avatar)) {
+    throw new Error(`Avatar hors de la grille : ${options.avatar}`);
+  }
   const tint = firstFreeTint([]);
   if (tint === undefined) throw new Error("Aucune teinte libre pour le premier membre");
 
@@ -56,11 +63,25 @@ export function createHousehold(
     householdId: crypto.randomUUID(),
     name: valid.householdName,
     timeZone: valid.timeZone,
-    admin: { id: options.memberId ?? crypto.randomUUID(), name: valid.memberName, tint },
+    admin: {
+      id: options.memberId ?? crypto.randomUUID(),
+      name: valid.memberName,
+      tint,
+      avatar: options.avatar,
+    },
     passkey: options.passkey,
     now: clock(),
   });
 }
+
+export const toMemberView = (member: StoredMember): MemberView => ({
+  id: member.id,
+  name: member.name,
+  role: member.role,
+  tint: member.tint,
+  avatar: avatarOf(member.avatar),
+  theme: member.theme,
+});
 
 /** Le membre et son foyer tels que les voient les écrans. */
 export function getMe(
@@ -72,17 +93,7 @@ export function getMe(
   const { member, household } = found;
   const others = storage.listOtherMembers(memberId);
   return {
-    member: {
-      id: member.id,
-      name: member.name,
-      role: member.role,
-      tint: member.tint,
-      avatar:
-        member.avatarEmoji && isAvatarEmoji(member.avatarEmoji)
-          ? { kind: "emoji", emoji: member.avatarEmoji }
-          : { kind: "initials" },
-      theme: member.theme,
-    },
+    member: toMemberView(member),
     household: { name: household.name, timeZone: household.timeZone },
     availableTints: availableTints(
       others.map((other) => other.tint),
@@ -97,7 +108,7 @@ function toPatch(input: UpdateProfileInput, name: string | undefined): MemberPat
     ...(name === undefined ? {} : { name }),
     ...(input.avatar === undefined
       ? {}
-      : { avatarEmoji: input.avatar.kind === "emoji" ? input.avatar.emoji : null }),
+      : { avatar: input.avatar.kind === "emoji" ? input.avatar.emoji : null }),
     ...(input.tint === undefined ? {} : { tint: input.tint }),
     ...(input.theme === undefined ? {} : { theme: input.theme }),
   };

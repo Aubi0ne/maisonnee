@@ -1,44 +1,60 @@
 import { useQuery } from "@tanstack/react-query";
 import { ScreenContent } from "../../../../web/components/ui/AppShell";
 import { Avatar } from "../../../../web/components/ui/Avatar";
+import { Button } from "../../../../web/components/ui/Button";
 import { LargeTitle } from "../../../../web/components/ui/LargeTitle";
 import { ListRow, ListSection } from "../../../../web/components/ui/ListSection";
 import { Skeleton } from "../../../../web/components/ui/Skeleton";
 import { fr } from "../../../../web/lib/i18n/fr";
 import { MemberAvatar, meQuery } from "../../../auth/web";
+import { InvitationSection } from "../../../invitation/web";
+import { membersQuery } from "./queries";
 
 export function HouseholdScreen() {
   const { data: me } = useQuery(meQuery);
+  const members = useQuery(membersQuery);
   const { title, nameLabel, memberSection, role } = fr.household;
   return (
     <>
       <LargeTitle title={title} actions={<MemberAvatar />} />
       <ScreenContent className="flex flex-1 flex-col gap-6 pb-8">
         {me ? (
-          <>
-            <ListSection title={nameLabel}>
-              <ListRow>
-                <span className="flex-1 font-medium">{me.household.name}</span>
-              </ListRow>
-            </ListSection>
-            <ListSection title={memberSection}>
-              <ListRow>
+          <ListSection title={nameLabel}>
+            <ListRow>
+              <span className="flex-1 font-medium">{me.household.name}</span>
+            </ListRow>
+          </ListSection>
+        ) : (
+          <Skeleton className="h-12 w-full rounded-row" />
+        )}
+        {members.isError ? (
+          <div role="alert" className="flex flex-col items-center gap-3 text-center">
+            <p className="text-subhead text-label-2">{fr.household.loadFailed}</p>
+            <Button variant="secondary" onClick={() => void members.refetch()}>
+              {fr.household.retry}
+            </Button>
+          </div>
+        ) : members.data ? (
+          <ListSection title={memberSection}>
+            {members.data.map((member) => (
+              <ListRow key={member.id}>
                 <Avatar
-                  name={me.member.name}
-                  tint={me.member.tint}
-                  emoji={me.member.avatar.kind === "emoji" ? me.member.avatar.emoji : undefined}
+                  name={member.name}
+                  tint={member.tint}
+                  emoji={member.avatar.kind === "emoji" ? member.avatar.emoji : undefined}
                   size={44}
                 />
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate font-medium">{me.member.name}</span>
-                  <span className="text-footnote text-label-2">{role[me.member.role]}</span>
+                  <span className="truncate font-medium">{member.name}</span>
+                  <span className="text-footnote text-label-2">{role[member.role]}</span>
                 </span>
               </ListRow>
-            </ListSection>
-          </>
+            ))}
+          </ListSection>
         ) : (
           <Skeleton className="h-32 w-full rounded-row" />
         )}
+        {me ? <InvitationSection isAdmin={me.member.role === "admin"} /> : null}
       </ScreenContent>
     </>
   );

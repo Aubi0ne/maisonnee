@@ -14,6 +14,7 @@ import { Route as BienvenueRouteImport } from './routes/bienvenue'
 import { Route as ConnexionRouteImport } from './routes/connexion'
 import { Route as CreerFoyerRouteImport } from './routes/creer-foyer'
 import { Route as InstallerRouteImport } from './routes/installer'
+import { Route as RejoindreRouteImport } from './routes/rejoindre'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppCatalogueRouteImport } from './routes/_app/[_]catalogue'
 import { Route as AppAgendaRouteImport } from './routes/_app/agenda'
@@ -42,6 +43,11 @@ const CreerFoyerRoute = CreerFoyerRouteImport.update({
 const InstallerRoute = InstallerRouteImport.update({
   id: '/installer',
   path: '/installer',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RejoindreRoute = RejoindreRouteImport.update({
+  id: '/rejoindre',
+  path: '/rejoindre',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -76,6 +82,7 @@ export interface FileRoutesByFullPath {
   '/connexion': typeof ConnexionRoute
   '/creer-foyer': typeof CreerFoyerRoute
   '/installer': typeof InstallerRoute
+  '/rejoindre': typeof RejoindreRoute
   '/_catalogue': typeof AppCatalogueRoute
   '/agenda': typeof AppAgendaRoute
   '/foyer': typeof AppFoyerRoute
@@ -86,6 +93,7 @@ export interface FileRoutesByTo {
   '/connexion': typeof ConnexionRoute
   '/creer-foyer': typeof CreerFoyerRoute
   '/installer': typeof InstallerRoute
+  '/rejoindre': typeof RejoindreRoute
   '/_catalogue': typeof AppCatalogueRoute
   '/agenda': typeof AppAgendaRoute
   '/foyer': typeof AppFoyerRoute
@@ -99,6 +107,7 @@ export interface FileRoutesById {
   '/connexion': typeof ConnexionRoute
   '/creer-foyer': typeof CreerFoyerRoute
   '/installer': typeof InstallerRoute
+  '/rejoindre': typeof RejoindreRoute
   '/_app/_catalogue': typeof AppCatalogueRoute
   '/_app/agenda': typeof AppAgendaRoute
   '/_app/foyer': typeof AppFoyerRoute
@@ -113,6 +122,7 @@ export interface FileRouteTypes {
     | '/connexion'
     | '/creer-foyer'
     | '/installer'
+    | '/rejoindre'
     | '/_catalogue'
     | '/agenda'
     | '/foyer'
@@ -123,6 +133,7 @@ export interface FileRouteTypes {
     | '/connexion'
     | '/creer-foyer'
     | '/installer'
+    | '/rejoindre'
     | '/_catalogue'
     | '/agenda'
     | '/foyer'
@@ -135,6 +146,7 @@ export interface FileRouteTypes {
     | '/connexion'
     | '/creer-foyer'
     | '/installer'
+    | '/rejoindre'
     | '/_app/_catalogue'
     | '/_app/agenda'
     | '/_app/foyer'
@@ -148,6 +160,7 @@ export interface RootRouteChildren {
   ConnexionRoute: typeof ConnexionRoute
   CreerFoyerRoute: typeof CreerFoyerRoute
   InstallerRoute: typeof InstallerRoute
+  RejoindreRoute: typeof RejoindreRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -185,6 +198,13 @@ declare module '@tanstack/react-router' {
       path: '/installer'
       fullPath: '/installer'
       preLoaderRoute: typeof InstallerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rejoindre': {
+      id: '/rejoindre'
+      path: '/rejoindre'
+      fullPath: '/rejoindre'
+      preLoaderRoute: typeof RejoindreRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/': {
@@ -249,6 +269,7 @@ const rootRouteChildren: RootRouteChildren = {
   ConnexionRoute: ConnexionRoute,
   CreerFoyerRoute: CreerFoyerRoute,
   InstallerRoute: InstallerRoute,
+  RejoindreRoute: RejoindreRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

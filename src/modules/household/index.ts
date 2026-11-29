@@ -12,41 +12,56 @@ export type Role = "admin" | "member";
 export type Tint = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 export const MEMBER_NAME_MAX = 30;
-export const HOUSEHOLD_NAME_MAX = 60;
-const TINTS: readonly Tint[] = [1, 2, 3, 4, 5, 6, 7, 8];
+/** Capacité d'un foyer : membres actifs + invitations en attente ≤ 8 (une teinte par membre). */
+export const HOUSEHOLD_CAPACITY = 8;
 
-/** Grille fixe d'emojis proposée pour l'avatar (le sélecteur complet arrive en vague 2). */
-export const AVATAR_EMOJIS = [
+/** Grille fixe des avatars emoji (animaux et visages) ; un EmojiPicker complet viendra plus tard. */
+export const AVATAR_EMOJIS: readonly string[] = [
   "🦊",
   "🐼",
   "🐻",
   "🐨",
   "🐯",
   "🦁",
+  "🐮",
+  "🐷",
   "🐸",
-  "🐙",
-  "🐱",
-  "🐶",
-  "🐰",
   "🐵",
-  "🦄",
+  "🐔",
   "🐧",
-  "🐢",
   "🦉",
+  "🦄",
   "🐝",
   "🦋",
-  "🌻",
-  "🍀",
-  "🌈",
-  "⭐",
-  "🌙",
-  "🔥",
-] as const;
+  "🐢",
+  "🐙",
+  "🐬",
+  "🦒",
+  "🐘",
+  "🦔",
+  "🐰",
+  "🐶",
+  "🐱",
+  "😀",
+  "😎",
+  "🤓",
+  "🥳",
+  "😴",
+];
 
-export type AvatarEmoji = (typeof AVATAR_EMOJIS)[number];
+export function isAvatarEmoji(value: string): boolean {
+  return AVATAR_EMOJIS.includes(value);
+}
 
-export const isAvatarEmoji = (value: string): value is AvatarEmoji =>
-  (AVATAR_EMOJIS as readonly string[]).includes(value);
+/**
+ * Le foyer ne peut plus inviter personne : chaque membre actif et chaque invitation en attente
+ * occupe une place.
+ */
+export function householdIsFull(activeMembers: number, pendingInvitations: number): boolean {
+  return activeMembers + pendingInvitations >= HOUSEHOLD_CAPACITY;
+}
+export const HOUSEHOLD_NAME_MAX = 60;
+const TINTS: readonly Tint[] = [1, 2, 3, 4, 5, 6, 7, 8];
 
 /** Thème choisi par le membre : suit l'appareil (`auto`), clair ou sombre. */
 export const THEMES = ["auto", "light", "dark"] as const;
@@ -145,14 +160,17 @@ export const CreateHouseholdInput = z.object({
 });
 export type CreateHouseholdInput = z.infer<typeof CreateHouseholdInput>;
 
-/** Avatar d'un membre : ses initiales, ou un emoji de `AVATAR_EMOJIS`. */
-export type AvatarChoice =
+/** Avatar d'un membre : ses initiales, ou l'emoji de la grille qu'il a choisi. */
+export type Avatar =
   | { readonly kind: "initials" }
-  | { readonly kind: "emoji"; readonly emoji: AvatarEmoji };
+  | { readonly kind: "emoji"; readonly emoji: string };
+
+export const avatarOf = (emoji: string | undefined): Avatar =>
+  emoji ? { kind: "emoji", emoji } : { kind: "initials" };
 
 const AvatarInput = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("initials") }).strict(),
-  z.object({ kind: z.literal("emoji"), emoji: z.enum(AVATAR_EMOJIS) }).strict(),
+  z.object({ kind: z.literal("emoji"), emoji: z.string().refine(isAvatarEmoji) }).strict(),
 ]);
 
 /**
@@ -176,7 +194,7 @@ export type MemberView = {
   readonly name: string;
   readonly role: Role;
   readonly tint: Tint;
-  readonly avatar: AvatarChoice;
+  readonly avatar: Avatar;
   /** Thème enregistré sur le membre : il l'emporte sur la copie locale de l'appareil. */
   readonly theme: Theme;
 };

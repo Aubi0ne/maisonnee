@@ -48,13 +48,16 @@ export function InstallScreen() {
   const navigate = useNavigate();
   const canPrompt = useCanPromptInstall();
   const [installing, setInstalling] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
   const ios = isIos({ userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints });
 
   async function install() {
     setInstalling(true);
-    const accepted = await promptInstall();
+    // Une invite en échec vaut un refus : l'événement est consommé, le membre continue sans installer.
+    const accepted = await promptInstall().catch(() => false);
     setInstalling(false);
     if (accepted) await navigate({ to: "/", replace: true });
+    else setDismissed(true);
   }
 
   let body: ReactNode;
@@ -64,6 +67,15 @@ export function InstallScreen() {
         <IosSteps />
         <SkipLink variant="plain" />
       </>
+    );
+  } else if (dismissed) {
+    body = (
+      <div className="flex flex-col gap-6">
+        <p role="status" className="text-center text-subhead text-label-2">
+          {text.dismissed}
+        </p>
+        <SkipLink variant="primary" />
+      </div>
     );
   } else if (canPrompt || installing) {
     body = (

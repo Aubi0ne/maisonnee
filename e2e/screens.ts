@@ -9,11 +9,17 @@ import { fr } from "../src/web/lib/i18n/fr";
  * membre du seed de l'instance `demo`, sans passer par WebAuthn. */
 export type ScreenAuth = "none" | "alex";
 
+/** Ce que le seed de l'instance a produit pour les écrans dont l'adresse en dépend. */
+export type ScreenContext = {
+  /** Jeton en clair de l'invitation « Pour Camille » (fragment de `/rejoindre`). */
+  invitationToken?: string | undefined;
+};
+
 export type Screen = {
   /** Nom de fichier : `<name>-<thème>.png` (unique). */
   name: string;
-  /** Chemin de l'écran dans la PWA. */
-  path: string;
+  /** Chemin de l'écran dans la PWA ; une fonction quand il porte un jeton issu du seed. */
+  path: string | ((context: ScreenContext) => string);
   /** Base servie : `demo` (seedée) ou `empty` (seulement migrée). */
   instance: Instance;
   auth: ScreenAuth;
@@ -27,9 +33,9 @@ export type Screen = {
 const title = (name: string) => (page: Page) =>
   page.getByRole("heading", { level: 1, name }).waitFor();
 
-/** Attend que l'élément soit posé : même position et opacité pleine sur plusieurs images (fin du ressort d'entrée). */
-const settled = (element: Locator) =>
-  element.evaluate(
+/** Attend que l'élément soit posé : même position et opacité pleine sur plusieurs images. */
+const settle = (target: Locator) =>
+  target.evaluate(
     (node) =>
       new Promise<void>((resolve) => {
         let last = "";
@@ -50,12 +56,17 @@ const settled = (element: Locator) =>
       }),
   );
 
-/** Clique sur le bouton d'ouverture, puis attend que l'élément ouvert soit posé. */
-const openAndSettle = (button: string, opened: (page: Page) => Locator) => async (page: Page) => {
-  await title(fr.catalogue.title)(page);
-  await page.getByRole("button", { name: button }).click();
-  await settled(opened(page));
-};
+/**
+ * Clique sur le bouton d'ouverture, puis attend que l'élément ouvert soit posé : même position et
+ * opacité pleine sur plusieurs images consécutives (fin du ressort d'entrée).
+ */
+const openAndSettle =
+  (button: string, opened: (page: Page) => Locator, pageTitle: string = fr.catalogue.title) =>
+  async (page: Page) => {
+    await title(pageTitle)(page);
+    await page.getByRole("button", { name: button }).click();
+    await settle(opened(page));
+  };
 
 /** Le profil d'Alex, ouvert par `?profil` (la sheet de l'avatar), posé. */
 const profileSheet = (page: Page) => page.getByRole("dialog", { name: fr.profile.title });
@@ -114,7 +125,38 @@ export const screens: readonly Screen[] = [
     path: "/foyer",
     instance: "demo",
     auth: "alex",
-    prepare: title(fr.household.title),
+    prepare: async (page) => {
+      await title(fr.household.title)(page);
+      await page.getByRole("button", { name: fr.household.invite }).waitFor();
+      await page.getByText("Sam", { exact: true }).waitFor();
+      await page.getByText("Camille", { exact: true }).waitFor();
+    },
+  },
+  {
+    name: "invitation-sheet",
+    path: "/foyer",
+    instance: "demo",
+    auth: "alex",
+    prepare: async (page) => {
+      await openAndSettle(
+        fr.household.invite,
+        (current) => current.getByRole("dialog", { name: fr.invitation.sheetTitle }),
+        fr.household.title,
+      )(page);
+      await page.getByRole("button", { name: fr.invitation.create }).click();
+      await page.getByLabel(fr.invitation.linkLabel).waitFor();
+      await settle(page.getByRole("dialog", { name: fr.invitation.sheetTitle }));
+    },
+  },
+  {
+    name: "rejoindre",
+    path: ({ invitationToken }) => `/rejoindre#${invitationToken ?? ""}`,
+    instance: "demo",
+    auth: "none",
+    prepare: async (page) => {
+      await title(fr.join.title)(page);
+      await expect(page.getByLabel(fr.join.name.label)).toHaveValue("Camille");
+    },
   },
   {
     name: "catalogue",
@@ -151,7 +193,7 @@ export const screens: readonly Screen[] = [
     auth: "alex",
     prepare: async (page) => {
       await expect(profileSheet(page).getByText(fr.profile.passkeys.title)).toBeAttached();
-      await settled(profileSheet(page));
+      await settle(profileSheet(page));
     },
   },
   {
@@ -160,14 +202,14 @@ export const screens: readonly Screen[] = [
     instance: "demo",
     auth: "alex",
     prepare: async (page) => {
-      await settled(profileSheet(page));
+      await settle(profileSheet(page));
       const toggle = profileSheet(page).getByRole("button", { name: /^Teinte : / });
       await toggle.click();
       await profileSheet(page)
         .getByRole("radiogroup", { name: fr.profile.tint.choicesLabel })
         .waitFor();
       // Le chevron pivote : on attend la fin de sa rotation.
-      await settled(toggle.locator("svg"));
+      await settle(toggle.locator("svg"));
     },
   },
 ];

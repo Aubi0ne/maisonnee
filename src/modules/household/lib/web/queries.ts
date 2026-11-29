@@ -1,7 +1,17 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../../../web/lib/api";
 import { meQuery } from "../../../auth/web";
-import type { UpdateProfileInput } from "../../index";
+import type { MemberView, UpdateProfileInput } from "../../index";
+
+/** Les membres du foyer (visibles de tout membre connecté). */
+export const membersQuery = queryOptions({
+  queryKey: ["household", "members"],
+  queryFn: async (): Promise<readonly MemberView[]> => {
+    const res = await api.household.$get();
+    if (!res.ok) throw new Error(`GET /api/household : ${res.status}`);
+    return (await res.json()).members;
+  },
+});
 
 export type UpdateProfileOutcome =
   | { readonly ok: true }
@@ -27,15 +37,18 @@ async function patchProfile(input: UpdateProfileInput): Promise<UpdateProfileOut
 }
 
 /**
- * Enregistre un changement de profil puis invalide `meQuery`, qui nourrit l'en-tête des onglets et
- * Foyer : le nom, l'avatar et la teinte s'y voient aussitôt. Invalidé aussi en cas d'échec : une
- * teinte prise entre-temps disparaît alors du sélecteur.
+ * Enregistre un changement de profil puis invalide `meQuery` (en-tête des onglets) et
+ * `membersQuery` (liste de Foyer) : le nom, l'avatar et la teinte s'y voient aussitôt. Invalidé
+ * aussi en cas d'échec : une teinte prise entre-temps disparaît alors du sélecteur.
  */
 export function useUpdateProfile() {
   const queryClient = useQueryClient();
   return async (input: UpdateProfileInput): Promise<UpdateProfileOutcome> => {
     const outcome = await patchProfile(input);
-    await queryClient.invalidateQueries({ queryKey: meQuery.queryKey, exact: true });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: meQuery.queryKey, exact: true }),
+      queryClient.invalidateQueries({ queryKey: membersQuery.queryKey, exact: true }),
+    ]);
     return outcome;
   };
 }

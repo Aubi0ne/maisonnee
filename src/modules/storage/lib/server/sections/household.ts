@@ -15,7 +15,12 @@ export type NewHousehold = {
   readonly householdId: string;
   readonly name: string;
   readonly timeZone: string;
-  readonly admin: { readonly id: string; readonly name: string; readonly tint: Tint };
+  readonly admin: {
+    readonly id: string;
+    readonly name: string;
+    readonly tint: Tint;
+    readonly avatar?: string | undefined;
+  };
   /** Absente pour le seed, qui crée le foyer sans cérémonie WebAuthn. */
   readonly passkey?: NewPasskey | undefined;
   readonly now: Temporal.Instant;
@@ -31,8 +36,8 @@ export type StoredMember = {
   readonly name: string;
   readonly role: Role;
   readonly tint: Tint;
-  /** Emoji de l'avatar ; `undefined` : initiales. */
-  readonly avatarEmoji: string | undefined;
+  /** Emoji de la grille d'avatars ; `undefined` : initiales. */
+  readonly avatar: string | undefined;
   readonly theme: Theme;
 };
 
@@ -50,7 +55,7 @@ export type NewMember = {
 export type MemberPatch = {
   readonly name?: string;
   /** `null` : retour aux initiales. */
-  readonly avatarEmoji?: string | null;
+  readonly avatar?: string | null;
   readonly tint?: Tint;
   readonly theme?: Theme;
 };
@@ -85,19 +90,19 @@ export type HouseholdSection = {
    * donne `tint_taken`, même si deux requêtes arrivent ensemble.
    */
   readonly updateMember: (memberId: string, patch: MemberPatch) => UpdatedMember;
+  /** Les membres actifs du foyer, du plus ancien au plus récent. */
+  readonly listMembers: (householdId: string) => readonly StoredMember[];
 };
 
 const toTint = (value: number) => value as Tint;
 
-type MemberRow = typeof members.$inferSelect;
-
-const toStoredMember = (row: MemberRow): StoredMember => ({
+export const toStoredMember = (row: typeof members.$inferSelect): StoredMember => ({
   id: row.id,
   householdId: row.householdId,
   name: row.name,
   role: row.role,
   tint: toTint(row.tint),
-  avatarEmoji: row.avatarEmoji ?? undefined,
+  avatar: row.avatar ?? undefined,
   theme: row.theme,
 });
 
@@ -130,6 +135,7 @@ export function householdSection(db: Db): HouseholdSection {
               name: input.admin.name,
               role: "admin",
               tint: input.admin.tint,
+              avatar: input.admin.avatar ?? null,
               createdAt,
             })
             .run();
@@ -219,7 +225,7 @@ export function householdSection(db: Db): HouseholdSection {
     updateMember: (memberId, patch) => {
       const set = {
         ...(patch.name === undefined ? {} : { name: patch.name }),
-        ...(patch.avatarEmoji === undefined ? {} : { avatarEmoji: patch.avatarEmoji }),
+        ...(patch.avatar === undefined ? {} : { avatar: patch.avatar }),
         ...(patch.tint === undefined ? {} : { tint: patch.tint }),
         ...(patch.theme === undefined ? {} : { theme: patch.theme }),
       };
@@ -244,5 +250,13 @@ export function householdSection(db: Db): HouseholdSection {
         throw error;
       }
     },
+    listMembers: (householdId) =>
+      db
+        .select()
+        .from(members)
+        .where(eq(members.householdId, householdId))
+        .orderBy(members.createdAt, members.tint)
+        .all()
+        .map(toStoredMember),
   };
 }

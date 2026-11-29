@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ListRow, ListSection } from "../../../../web/components/ui/ListSection";
 import { cn } from "../../../../web/lib/cn";
 import { fr } from "../../../../web/lib/i18n/fr";
-import { AVATAR_EMOJIS, type AvatarChoice, type Me } from "../../index";
+import { AVATAR_EMOJIS, type Avatar, type Me } from "../../index";
 import { useUpdateProfile } from "./queries";
 
 const { avatar: text } = fr.profile;
@@ -14,10 +14,10 @@ const selectedRing = "ring-2 ring-accent ring-inset";
 /** Initiales, ou un emoji de la grille fixe : appliqué dès qu'on le touche. */
 export function AvatarPicker({ member }: { member: Me["member"] }) {
   const update = useUpdateProfile();
-  const [selected, setSelected] = useState<AvatarChoice>(member.avatar);
+  const [selected, setSelected] = useState<Avatar>(member.avatar);
   const [failed, setFailed] = useState(false);
 
-  async function pick(next: AvatarChoice) {
+  async function pick(next: Avatar) {
     const previous = selected;
     setSelected(next);
     const outcome = await update({ avatar: next });

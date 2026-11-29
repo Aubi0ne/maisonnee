@@ -19,8 +19,8 @@ export const members = sqliteTable(
     name: text("name").notNull(),
     role: text("role", { enum: ["admin", "member"] }).notNull(),
     tint: integer("tint").notNull(),
-    /** Emoji de la grille fixe ; `null` : l'avatar est en initiales. */
-    avatarEmoji: text("avatar_emoji"),
+    /** Emoji de la grille d'avatars ; absent, le membre est affiché par ses initiales. */
+    avatar: text("avatar"),
     theme: text("theme", { enum: ["auto", "light", "dark"] })
       .notNull()
       .default("auto"),
@@ -32,6 +32,28 @@ export const members = sqliteTable(
     // membres arriveront (T7), l'index deviendra partiel (membres actifs seulement).
     uniqueIndex("members_household_tint_unique").on(table.householdId, table.tint),
   ],
+);
+
+/** Invitations : seul le SHA-256 (hex) du jeton est stocké ; l'état se déduit des instants. */
+export const invitations = sqliteTable(
+  "invitations",
+  {
+    id: text("id").primaryKey(),
+    householdId: text("household_id")
+      .notNull()
+      .references(() => households.id),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => members.id),
+    tokenHash: text("token_hash").notNull().unique(),
+    /** « Pour qui ? », facultatif ; pré-remplit le nom de l'invité. */
+    label: text("label"),
+    createdAt: text("created_at").notNull(),
+    usedAt: text("used_at"),
+    usedBy: text("used_by").references(() => members.id),
+    revokedAt: text("revoked_at"),
+  },
+  (table) => [index("invitations_household_idx").on(table.householdId)],
 );
 
 export const passkeys = sqliteTable(
