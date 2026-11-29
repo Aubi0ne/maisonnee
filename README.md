@@ -21,6 +21,7 @@ bun run shots            # captures clair/sombre des écrans de e2e/screens.ts d
 - Écrans capturés : registre `e2e/screens.ts` (une entrée par écran ; instance `demo` ou `empty`).
 - Seed démo : `scripts/seed/` (base temporaire ; contenu ajouté dans `content.ts` via les opérations
   du stockage). Outil de dev uniquement : refusé si `NODE_ENV=production`, absent de l'image.
+- Commande opérateur : `scripts/recovery.ts` (`bun run recovery "<nom>"`), seul script inclus dans l'image.
 
 ## Image Docker
 
@@ -82,8 +83,17 @@ Les données restent dans `~/data/maisonnee`. En cas de souci, `docker logs mais
 
 ### Récupération d'accès
 
-Passkey perdue ou foyer inaccessible : voir la commande `recovery` (documentée avec la gestion des
-membres, ticket T7).
+Un membre a perdu ses appareils : un admin ouvre sa fiche (Foyer) et génère un **lien de
+récupération** (usage unique, 24 h, qui remplace le précédent). Si plus aucun admin n'a accès, la
+commande opérateur sur le serveur est le seul recours (ADR 0011) ; elle lit `DATABASE_PATH` et
+`ORIGIN` (déjà définis dans le conteneur) et affiche le lien :
+
+```sh
+docker exec maisonnee bun run recovery "Alex"
+```
+
+Le nom est cherché parmi les membres actifs, sans tenir compte de la casse ; s'il est introuvable, la
+commande échoue avec un message. En développement : `bun run recovery "Alex"`.
 
 ### À la charge de l'humain
 
