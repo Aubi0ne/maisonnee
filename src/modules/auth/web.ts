@@ -1,8 +1,9 @@
-/** Écrans d'entrée (bienvenue, création du foyer, connexion), gardes de session et avatar du membre. */
+/** Écrans d'entrée (bienvenue, création du foyer, connexion), gardes de session, avatar du membre et ses passkeys. */
 export { CreateHouseholdScreen } from "./lib/web/CreateHouseholdScreen";
 export { LoginScreen } from "./lib/web/LoginScreen";
 export { LogoutButton } from "./lib/web/LogoutButton";
 export { MemberAvatar } from "./lib/web/MemberAvatar";
+export { PasskeysSection } from "./lib/web/PasskeysSection";
 export {
   meQuery,
   redirectIfSignedIn,

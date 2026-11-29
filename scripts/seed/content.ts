@@ -6,7 +6,10 @@ import { createHousehold } from "../../src/modules/household/server";
 import { createInvitation, joinHousehold } from "../../src/modules/invitation/server";
 import type { Seeder } from "./index";
 
-/** Le foyer « La maison des Martin » (Europe/Paris) et son admin Alex 🦊, avec une session pour Alex. */
+/**
+ * Le foyer « La maison des Martin » (Europe/Paris) et son admin Alex 🦊, avec une session pour Alex
+ * et une passkey (clé factice : la démo ne se connecte pas par WebAuthn, mais le profil la liste).
+ */
 const martinHousehold: Seeder = ({ storage, clock }) => {
   const created = createHousehold(
     storage,
@@ -16,7 +19,17 @@ const martinHousehold: Seeder = ({ storage, clock }) => {
       memberName: "Alex",
       timeZone: "Europe/Paris",
     },
-    { avatar: "🦊" },
+    {
+      avatar: "🦊",
+      passkey: {
+        // Un identifiant base64url valide : le navigateur décode ceux qu'on exclut à l'ajout.
+        id: Buffer.from("demo-passkey-alex").toString("base64url"),
+        publicKey: crypto.getRandomValues(new Uint8Array(65)),
+        counter: 0,
+        transports: ["internal"],
+        deviceName: "Mac · Safari",
+      },
+    },
   );
   if (!created.ok) throw new Error(`Seed du foyer impossible : ${created.reason}`);
   return {

@@ -36,15 +36,15 @@ const title = (name: string) => (page: Page) =>
 /** Attend que l'élément soit posé : même position et opacité pleine sur plusieurs images. */
 const settle = (target: Locator) =>
   target.evaluate(
-    (element) =>
+    (node) =>
       new Promise<void>((resolve) => {
         let last = "";
         let stableFrames = 0;
         const tick = () => {
-          const box = element.getBoundingClientRect();
+          const box = node.getBoundingClientRect();
           let opacity = 1;
-          for (let node: Element | null = element; node; node = node.parentElement) {
-            opacity *= Number(getComputedStyle(node).opacity);
+          for (let current: Element | null = node; current; current = current.parentElement) {
+            opacity *= Number(getComputedStyle(current).opacity);
           }
           const key = `${box.x},${box.y},${box.width},${box.height},${opacity}`;
           stableFrames = key === last && opacity === 1 ? stableFrames + 1 : 0;
@@ -67,6 +67,9 @@ const openAndSettle =
     await page.getByRole("button", { name: button }).click();
     await settle(opened(page));
   };
+
+/** Le profil d'Alex, ouvert par `?profil` (la sheet de l'avatar), posé. */
+const profileSheet = (page: Page) => page.getByRole("dialog", { name: fr.profile.title });
 
 export const screens: readonly Screen[] = [
   {
@@ -182,5 +185,31 @@ export const screens: readonly Screen[] = [
         .getByRole("status", { name: fr.toast.region })
         .getByRole("button", { name: fr.common.undo }),
     ),
+  },
+  {
+    name: "profil",
+    path: "/?profil",
+    instance: "demo",
+    auth: "alex",
+    prepare: async (page) => {
+      await expect(profileSheet(page).getByText(fr.profile.passkeys.title)).toBeAttached();
+      await settle(profileSheet(page));
+    },
+  },
+  {
+    name: "profil-teinte",
+    path: "/?profil",
+    instance: "demo",
+    auth: "alex",
+    prepare: async (page) => {
+      await settle(profileSheet(page));
+      const toggle = profileSheet(page).getByRole("button", { name: /^Teinte : / });
+      await toggle.click();
+      await profileSheet(page)
+        .getByRole("radiogroup", { name: fr.profile.tint.choicesLabel })
+        .waitFor();
+      // Le chevron pivote : on attend la fin de sa rotation.
+      await settle(toggle.locator("svg"));
+    },
   },
 ];

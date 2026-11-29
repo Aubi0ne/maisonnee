@@ -1,5 +1,5 @@
-import { eq } from "drizzle-orm";
-import type { Role, Tint } from "../../../../household";
+import { and, eq, ne } from "drizzle-orm";
+import type { Role, Theme, Tint } from "../../../../household";
 import type { Db } from "../database";
 import { households, members, passkeys } from "../schema";
 
@@ -38,7 +38,31 @@ export type StoredMember = {
   readonly tint: Tint;
   /** Emoji de la grille d'avatars ; `undefined` : initiales. */
   readonly avatar: string | undefined;
+  readonly theme: Theme;
 };
+
+export type NewMember = {
+  readonly id: string;
+  readonly householdId: string;
+  readonly name: string;
+  readonly role: Role;
+  readonly tint: Tint;
+  readonly passkey?: NewPasskey | undefined;
+  readonly now: Temporal.Instant;
+};
+
+/** Champs du profil à changer ; ceux qui manquent restent tels quels. */
+export type MemberPatch = {
+  readonly name?: string;
+  /** `null` : retour aux initiales. */
+  readonly avatar?: string | null;
+  readonly tint?: Tint;
+  readonly theme?: Theme;
+};
+
+export type UpdatedMember =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: "not_found" | "tint_taken" };
 
 export type StoredHousehold = {
   readonly id: string;
@@ -57,6 +81,15 @@ export type HouseholdSection = {
   readonly findMember: (
     memberId: string,
   ) => { readonly member: StoredMember; readonly household: StoredHousehold } | undefined;
+  /** Les autres membres du foyer de ce membre (noms et teintes à éviter). */
+  readonly listOtherMembers: (memberId: string) => readonly StoredMember[];
+  /** Ajoute un membre à un foyer existant, avec sa passkey si elle est connue. */
+  readonly addMember: (input: NewMember) => void;
+  /**
+   * Met à jour le profil. L'index unique (foyer, teinte) garantit qu'une teinte prise entre-temps
+   * donne `tint_taken`, même si deux requêtes arrivent ensemble.
+   */
+  readonly updateMember: (memberId: string, patch: MemberPatch) => UpdatedMember;
   /** Les membres actifs du foyer, du plus ancien au plus récent. */
   readonly listMembers: (householdId: string) => readonly StoredMember[];
 };
@@ -70,7 +103,11 @@ export const toStoredMember = (row: typeof members.$inferSelect): StoredMember =
   role: row.role,
   tint: toTint(row.tint),
   avatar: row.avatar ?? undefined,
+  theme: row.theme,
 });
+
+const isUniqueViolation = (error: unknown) =>
+  error instanceof Error && "code" in error && error.code === "SQLITE_CONSTRAINT_UNIQUE";
 
 export function householdSection(db: Db): HouseholdSection {
   return {
@@ -140,6 +177,79 @@ export function householdSection(db: Db): HouseholdSection {
       };
     },
 
+    listOtherMembers: (memberId) => {
+      const own = db
+        .select({ householdId: members.householdId })
+        .from(members)
+        .where(eq(members.id, memberId))
+        .get();
+      if (!own) return [];
+      return db
+        .select()
+        .from(members)
+        .where(and(eq(members.householdId, own.householdId), ne(members.id, memberId)))
+        .all()
+        .map(toStoredMember);
+    },
+
+    addMember: (input) =>
+      db.transaction((tx) => {
+        const createdAt = input.now.toString();
+        tx.insert(members)
+          .values({
+            id: input.id,
+            householdId: input.householdId,
+            name: input.name,
+            role: input.role,
+            tint: input.tint,
+            createdAt,
+          })
+          .run();
+        if (input.passkey) {
+          tx.insert(passkeys)
+            .values({
+              id: input.passkey.id,
+              householdId: input.householdId,
+              memberId: input.id,
+              publicKey: Buffer.from(input.passkey.publicKey).toString("base64url"),
+              counter: input.passkey.counter,
+              transports: JSON.stringify(input.passkey.transports),
+              deviceName: input.passkey.deviceName,
+              createdAt,
+              lastUsedAt: null,
+            })
+            .run();
+        }
+      }),
+
+    updateMember: (memberId, patch) => {
+      const set = {
+        ...(patch.name === undefined ? {} : { name: patch.name }),
+        ...(patch.avatar === undefined ? {} : { avatar: patch.avatar }),
+        ...(patch.tint === undefined ? {} : { tint: patch.tint }),
+        ...(patch.theme === undefined ? {} : { theme: patch.theme }),
+      };
+      try {
+        if (Object.keys(set).length === 0) {
+          const exists = db
+            .select({ id: members.id })
+            .from(members)
+            .where(eq(members.id, memberId))
+            .get();
+          return exists ? { ok: true } : { ok: false, reason: "not_found" };
+        }
+        const updated = db
+          .update(members)
+          .set(set)
+          .where(eq(members.id, memberId))
+          .returning()
+          .get();
+        return updated ? { ok: true } : { ok: false, reason: "not_found" };
+      } catch (error) {
+        if (isUniqueViolation(error)) return { ok: false, reason: "tint_taken" };
+        throw error;
+      }
+    },
     listMembers: (householdId) =>
       db
         .select()

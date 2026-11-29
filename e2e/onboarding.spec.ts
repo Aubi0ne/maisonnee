@@ -2,11 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { fr } from "../src/web/lib/i18n/fr";
 
 async function logOut(page: Page) {
-  await page
-    .getByRole("navigation", { name: fr.tabs.label })
-    .getByRole("link", { name: fr.tabs.household })
-    .click();
-  await page.getByRole("button", { name: fr.household.logout }).click();
+  await page.getByRole("button", { name: fr.profile.open }).click();
+  await page.getByRole("button", { name: fr.profile.logout }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/bienvenue");
 }
 
@@ -67,8 +64,10 @@ test("créer son foyer, se déconnecter, se reconnecter par passkey, puis une se
   await expect(page.getByText("La maison des Martin")).toBeVisible();
   await expect(page.getByText("Alex", { exact: true })).toBeVisible();
 
-  // Déconnexion : retour à /bienvenue, qui propose maintenant de se connecter.
-  await page.getByRole("button", { name: fr.household.logout }).click();
+  // Déconnexion, depuis le profil (avatar de l'en-tête) : retour à /bienvenue, qui propose
+  // maintenant de se connecter.
+  await page.getByRole("button", { name: fr.profile.open }).click();
+  await page.getByRole("button", { name: fr.profile.logout }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/bienvenue");
   await expect(page.getByText(fr.welcome.joinHint)).toBeVisible();
   await expect(page.getByRole("link", { name: fr.welcome.createHousehold })).toBeHidden();

@@ -1,6 +1,6 @@
 // Schéma Drizzle unique (source de `bun run db:generate`, ADR 0003). Instants en ISO-8601 UTC ;
 // chaque table métier porte `household_id`.
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const households = sqliteTable("households", {
   id: text("id").primaryKey(),
@@ -21,9 +21,17 @@ export const members = sqliteTable(
     tint: integer("tint").notNull(),
     /** Emoji de la grille d'avatars ; absent, le membre est affiché par ses initiales. */
     avatar: text("avatar"),
+    theme: text("theme", { enum: ["auto", "light", "dark"] })
+      .notNull()
+      .default("auto"),
     createdAt: text("created_at").notNull(),
   },
-  (table) => [index("members_household_idx").on(table.householdId)],
+  (table) => [
+    index("members_household_idx").on(table.householdId),
+    // Une teinte par membre dans un foyer. Aucun membre n'est encore retiré : quand les anciens
+    // membres arriveront (T7), l'index deviendra partiel (membres actifs seulement).
+    uniqueIndex("members_household_tint_unique").on(table.householdId, table.tint),
+  ],
 );
 
 /** Invitations : seul le SHA-256 (hex) du jeton est stocké ; l'état se déduit des instants. */
@@ -91,7 +99,7 @@ export const sessions = sqliteTable(
 /** Challenges WebAuthn : usage unique, expiration courte. */
 export const challenges = sqliteTable("challenges", {
   id: text("id").primaryKey(),
-  kind: text("kind", { enum: ["registration", "authentication"] }).notNull(),
+  kind: text("kind", { enum: ["registration", "add_passkey", "authentication"] }).notNull(),
   challenge: text("challenge").notNull(),
   /** Données validées au début de la cérémonie (JSON), reprises à sa vérification. */
   payload: text("payload"),

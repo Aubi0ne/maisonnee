@@ -22,8 +22,10 @@ test("créer le foyer fait de son créateur l'admin, teinte 1, avatar en initial
       role: "admin",
       tint: 1,
       avatar: { kind: "initials" },
+      theme: "auto",
     },
     household: { name: "La maison des Martin", timeZone: "Europe/Paris" },
+    availableTints: [1, 2, 3, 4, 5, 6, 7, 8],
   });
 });
 

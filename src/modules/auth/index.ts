@@ -63,3 +63,24 @@ export function deviceName(userAgent: string | undefined): string {
   if (system && browser) return `${system} · ${browser}`;
   return system ?? browser ?? "Appareil";
 }
+
+/**
+ * « il y a 5 minutes », « hier » : l'âge en secondes dit dans la plus grande unité entière (jusqu'à
+ * l'année). `Intl` fait la grammaire ; aucune horloge ni `Temporal` ici, pour que le navigateur
+ * l'utilise tel quel (le serveur lui envoie l'âge, calculé avec son horloge).
+ */
+export function relativeTime(secondsAgo: number): string {
+  const units = [
+    ["year", 365 * 86_400],
+    ["month", 30 * 86_400],
+    ["day", 86_400],
+    ["hour", 3_600],
+    ["minute", 60],
+  ] as const;
+  const unit = units.find(([, size]) => secondsAgo >= size);
+  if (!unit) return "à l’instant";
+  return new Intl.RelativeTimeFormat("fr", { numeric: "auto" }).format(
+    -Math.trunc(secondsAgo / unit[1]),
+    unit[0],
+  );
+}

@@ -63,6 +63,10 @@ export function householdIsFull(activeMembers: number, pendingInvitations: numbe
 export const HOUSEHOLD_NAME_MAX = 60;
 const TINTS: readonly Tint[] = [1, 2, 3, 4, 5, 6, 7, 8];
 
+/** Thème choisi par le membre : suit l'appareil (`auto`), clair ou sombre. */
+export const THEMES = ["auto", "light", "dark"] as const;
+export type Theme = (typeof THEMES)[number];
+
 export type NameCheck =
   | { readonly ok: true; readonly name: string }
   | { readonly ok: false; readonly reason: "empty" | "too_long" | "taken" };
@@ -93,6 +97,14 @@ export function validateMemberName(raw: string, activeNames: readonly string[]):
 /** Nom du foyer : 1 à 60 caractères après `trim`. */
 export function validateHouseholdName(raw: string): NameCheck {
   return checkLength(raw, HOUSEHOLD_NAME_MAX);
+}
+
+/**
+ * Teintes que le membre peut choisir : la sienne et les teintes libres. `takenByOthers` : celles
+ * des autres membres actifs, qui n'apparaissent pas dans le sélecteur.
+ */
+export function availableTints(takenByOthers: readonly Tint[], current: Tint): readonly Tint[] {
+  return TINTS.filter((tint) => tint === current || !takenByOthers.includes(tint));
 }
 
 /** La première teinte libre parmi 1 à 8 ; `undefined` si les huit sont prises. */
@@ -156,6 +168,26 @@ export type Avatar =
 export const avatarOf = (emoji: string | undefined): Avatar =>
   emoji ? { kind: "emoji", emoji } : { kind: "initials" };
 
+const AvatarInput = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("initials") }).strict(),
+  z.object({ kind: z.literal("emoji"), emoji: z.string().refine(isAvatarEmoji) }).strict(),
+]);
+
+/**
+ * Corps de `PATCH /api/me` : chaque champ est facultatif et seuls ceux présents changent. Le nom
+ * est vérifié ensuite par `validateMemberName` (il dépend des autres membres).
+ */
+export const UpdateProfileInput = z
+  .object({
+    name: z.string(),
+    avatar: AvatarInput,
+    tint: z.number().pipe(z.union(TINTS.map((tint) => z.literal(tint)))),
+    theme: z.enum(THEMES),
+  })
+  .partial()
+  .strict();
+export type UpdateProfileInput = z.infer<typeof UpdateProfileInput>;
+
 /** Un membre tel que le voient les écrans. */
 export type MemberView = {
   readonly id: string;
@@ -163,8 +195,15 @@ export type MemberView = {
   readonly role: Role;
   readonly tint: Tint;
   readonly avatar: Avatar;
+  /** Thème enregistré sur le membre : il l'emporte sur la copie locale de l'appareil. */
+  readonly theme: Theme;
 };
 
 export type HouseholdView = { readonly name: string; readonly timeZone: string };
 
-export type Me = { readonly member: MemberView; readonly household: HouseholdView };
+export type Me = {
+  readonly member: MemberView;
+  readonly household: HouseholdView;
+  /** Teintes du sélecteur du profil : la sienne et les libres (`availableTints`). */
+  readonly availableTints: readonly Tint[];
+};

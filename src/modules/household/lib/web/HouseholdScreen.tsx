@@ -6,7 +6,7 @@ import { LargeTitle } from "../../../../web/components/ui/LargeTitle";
 import { ListRow, ListSection } from "../../../../web/components/ui/ListSection";
 import { Skeleton } from "../../../../web/components/ui/Skeleton";
 import { fr } from "../../../../web/lib/i18n/fr";
-import { LogoutButton, MemberAvatar, meQuery } from "../../../auth/web";
+import { MemberAvatar, meQuery } from "../../../auth/web";
 import { InvitationSection } from "../../../invitation/web";
 import { membersQuery } from "./queries";
 
@@ -55,9 +55,6 @@ export function HouseholdScreen() {
           <Skeleton className="h-32 w-full rounded-row" />
         )}
         {me ? <InvitationSection isAdmin={me.member.role === "admin"} /> : null}
-        <div className="mt-auto">
-          <LogoutButton />
-        </div>
       </ScreenContent>
     </>
   );

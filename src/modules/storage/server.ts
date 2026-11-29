@@ -10,8 +10,12 @@ import { householdSection, type HouseholdSection } from "./lib/server/sections/h
 import { invitationSection, type InvitationSection } from "./lib/server/sections/invitation";
 
 export type {
+  AddedPasskey,
   AuthSection,
   ChallengeKind,
+  DeletedPasskey,
+  NewMemberPasskey,
+  PasskeySummary,
   StoredPasskey,
   StoredSession,
 } from "./lib/server/sections/auth";
@@ -19,10 +23,13 @@ export type { HealthSection } from "./lib/server/sections/health";
 export type {
   CreatedHousehold,
   HouseholdSection,
+  MemberPatch,
   NewHousehold,
+  NewMember,
   NewPasskey,
   StoredHousehold,
   StoredMember,
+  UpdatedMember,
 } from "./lib/server/sections/household";
 export type {
   FoundInvitation,

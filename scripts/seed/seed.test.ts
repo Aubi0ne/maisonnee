@@ -37,9 +37,32 @@ test("l'instance demo contient le foyer des Martin avec Alex admin 🦊 et un je
         role: "admin",
         tint: 1,
         avatar: { kind: "emoji", emoji: "🦊" },
+        theme: "auto",
       },
       household: { name: "La maison des Martin", timeZone: "Europe/Paris" },
+      // Sam (seed demo) a la teinte 2 : elle n'est plus proposée à Alex.
+      availableTints: [1, 3, 4, 5, 6, 7, 8],
     });
+  } finally {
+    storage.close();
+    database.cleanup();
+  }
+});
+
+test("l'instance demo donne à Alex une passkey, listée dans son profil", async () => {
+  const database = await createTempDatabase({ instance: "demo", env: {} });
+  const storage = openStorage(database.path);
+  try {
+    const app = createApp({ storage, clock: systemClock, rpId: "localhost", origin: ORIGIN });
+
+    const res = await app.request("/api/me/passkeys", {
+      headers: { cookie: `__Host-session=${database.sessionToken}` },
+    });
+
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { deviceName: string }[]).map((p) => p.deviceName)).toEqual([
+      "Mac · Safari",
+    ]);
   } finally {
     storage.close();
     database.cleanup();
@@ -70,6 +93,7 @@ test("l'instance demo a Sam 🐼 (membre, teinte 2) et une invitation en attente
           role: "member",
           tint: 2,
           avatar: { kind: "emoji", emoji: "🐼" },
+          theme: "auto",
         },
       ],
     });

@@ -138,8 +138,11 @@ test("rejoindre crée un membre, teinte libre la plus basse, avec son emoji, et 
       role: "member",
       tint: 2,
       avatar: { kind: "emoji", emoji: "🐼" },
+      theme: "auto",
     },
     household: { name: "La maison des Martin", timeZone: "Europe/Paris" },
+    // Alex a la 1, Léa la 3 : Sam garde la sienne et voit les libres.
+    availableTints: [2, 4, 5, 6, 7, 8],
   });
   const members = (await (await t.send("/api/household", { cookie: admin.cookie })).json()) as {
     members: { name: string; role: string; tint: number; avatar: unknown }[];

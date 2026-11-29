@@ -15,6 +15,13 @@
       "when": 1795908473913,
       "tag": "0001_superb_nocturne",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795944617311,
+      "tag": "0002_profil_membre",
+      "breakpoints": true
     }
   ]
 }

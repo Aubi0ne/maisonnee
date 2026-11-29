@@ -8,7 +8,9 @@ import { onTestFinished } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createSession } from "../modules/auth/server";
 import type { Clock } from "../modules/clock";
+import type { Tint } from "../modules/household";
 import { openStorage, type OpenedStorage } from "../modules/storage/server";
 import { createApp } from "../server/app";
 import { createSoftwareAuthenticator, type SoftwareAuthenticator } from "./authenticator";
@@ -20,7 +22,7 @@ export const TEST_RP_ID = "localhost";
 export const TEST_ORIGIN = "http://localhost:3000";
 
 export type SendOptions = {
-  readonly method?: "GET" | "POST";
+  readonly method?: "GET" | "POST" | "PATCH" | "DELETE";
   readonly json?: unknown;
   /** Valeur de l'en-tête `Cookie` (ex. `__Host-session=…`). */
   readonly cookie?: string | undefined;
@@ -136,6 +138,46 @@ export async function signIn(t: TestApp, authenticator: SoftwareAuthenticator): 
   };
   const response = await authenticator.authenticate(options);
   return t.send("/api/auth/login/verify", { method: "POST", json: { challengeId, response } });
+}
+
+export type AddedMember = {
+  readonly memberId: string;
+  /** Passkey du membre (une clé factice : il ne se connecte pas par WebAuthn dans ces tests). */
+  readonly passkeyId: string;
+  /** Valeur de l'en-tête `Cookie` d'une session ouverte pour lui. */
+  readonly cookie: string;
+};
+
+/**
+ * Ajoute un membre au foyer de `existingMemberId`, avec une passkey et une session, sans passer par
+ * une invitation (`joinAsMember` fait le parcours complet) : pour les tests qui ne portent pas dessus.
+ */
+export function addMember(
+  t: TestApp,
+  existingMemberId: string,
+  { name, tint }: { readonly name: string; readonly tint: Tint },
+): AddedMember {
+  const existing = t.storage.findMember(existingMemberId);
+  if (!existing) throw new Error(`Membre introuvable : ${existingMemberId}`);
+  const memberId = crypto.randomUUID();
+  const passkeyId = `passkey-${name.toLowerCase()}`;
+  t.storage.addMember({
+    id: memberId,
+    householdId: existing.household.id,
+    name,
+    role: "member",
+    tint,
+    passkey: {
+      id: passkeyId,
+      publicKey: crypto.getRandomValues(new Uint8Array(65)),
+      counter: 0,
+      transports: ["internal"],
+      deviceName: "Appareil",
+    },
+    now: t.clock(),
+  });
+  const token = createSession(t.storage, t.clock, memberId);
+  return { memberId, passkeyId, cookie: `__Host-session=${token}` };
 }
 
 /** Le foyer des Martin créé par Alex (admin) : son cookie de session et son appareil. */

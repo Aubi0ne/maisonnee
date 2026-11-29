@@ -9,7 +9,11 @@ la déclenche et la fait. UI en français, code en anglais (terme code entre par
 et une règle de validation. _Avoid_ : maison, famille, groupe.
 
 **Membre** (`Member`) : personne d'un foyer, avec un rôle, un nom, un avatar et une teinte.
-_Avoid_ : utilisateur, profil, compte.
+_Avoid_ : utilisateur, compte.
+
+**Profil** : écran du membre connecté, ouvert depuis son avatar (`?profil`), où il règle son nom, son
+avatar, sa teinte, son thème et ses passkeys, et se déconnecte. Ce n'est pas un compte : l'identité
+reste portée par le membre. _Avoid_ : compte.
 
 **Admin** / **membre** (`role: admin | member`) : l'admin gère les règles du foyer et les invitations ;
 tous voient tout. _Avoid_ : propriétaire (réservé à « owner » d'une tâche).

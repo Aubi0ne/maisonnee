@@ -10,6 +10,8 @@
  * - Sessions : jeton aléatoire de 32 octets en cookie `__Host-session` ; seul son SHA-256 est
  *   stocké. Valable 30 j, prolongée au plus une fois par 24 h d'usage.
  * - Challenges : usage unique, 5 min, gardés côté serveur.
+ * - Profil du membre connecté : `PATCH /me` (nom, avatar, teinte, thème) et ses passkeys
+ *   (`/me/passkeys` : liste, ajout par cérémonie options + verify, suppression sauf la dernière).
  */
 import {
   generateAuthenticationOptions,
@@ -25,8 +27,13 @@ import { createMiddleware } from "hono/factory";
 import { validator } from "hono/validator";
 import { z } from "zod";
 import type { Clock } from "../clock";
-import { CreateHouseholdInput, validateNewHousehold, type Me } from "../household";
-import { createHousehold, getMe, toMemberView } from "../household/server";
+import {
+  CreateHouseholdInput,
+  UpdateProfileInput,
+  validateNewHousehold,
+  type Me,
+} from "../household";
+import { createHousehold, getMe, toMemberView, updateProfile } from "../household/server";
 import type { NewPasskey, Storage, StoredMember } from "../storage/server";
 import {
   challengeExpiresAt,
@@ -224,6 +231,10 @@ export const jsonBody = <S extends z.ZodType>(schema: S) =>
     return parsed.data as z.output<S>;
   });
 
+const ageSeconds = (then: Temporal.Instant, now: Temporal.Instant) =>
+  Math.max(0, Math.round(now.since(then).total("seconds")));
+
+const PASSKEY_NOT_FOUND = { error: "not_found" } as const;
 /**
  * Début d'une cérémonie d'enregistrement : options WebAuthn pour `memberId`, et challenge à usage
  * unique qui garde `payload` (validé par l'appelant) jusqu'à la vérification.
@@ -415,10 +426,121 @@ export function authRoutes(deps: AuthDeps) {
       const me = session ? getMe(storage, session.memberId) : undefined;
       if (!me) return c.json({ error: "unauthorized" } as const, 401);
       return c.json(me, 200);
+    })
+
+    .patch("/me", jsonBody(UpdateProfileInput), (c) => {
+      const session = resolveSession(c, deps);
+      if (!session) return c.json({ error: "unauthorized" } as const, 401);
+      const updated = updateProfile(storage, session.memberId, c.req.valid("json"));
+      if (!updated.ok) {
+        return updated.reason === "invalid_member_name"
+          ? c.json({ error: updated.reason } as const, 400)
+          : c.json({ error: updated.reason } as const, 409);
+      }
+      return c.json({ me: requireMe(storage, session.memberId) }, 200);
+    })
+
+    .get("/me/passkeys", (c) => {
+      const session = resolveSession(c, deps);
+      if (!session) return c.json({ error: "unauthorized" } as const, 401);
+      const now = clock();
+      return c.json(
+        storage.listPasskeys(session.memberId).map((passkey) => ({
+          id: passkey.id,
+          deviceName: passkey.deviceName,
+          createdAt: passkey.createdAt.toString(),
+          lastUsedAt: passkey.lastUsedAt?.toString() ?? null,
+          // L'âge est calculé ici : le navigateur n'a pas besoin de `Temporal` pour le dire.
+          createdAgoSeconds: ageSeconds(passkey.createdAt, now),
+          lastUsedAgoSeconds: passkey.lastUsedAt ? ageSeconds(passkey.lastUsedAt, now) : null,
+        })),
+        200,
+      );
+    })
+
+    .post("/me/passkeys/options", async (c) => {
+      const session = resolveSession(c, deps);
+      const me = session ? getMe(storage, session.memberId) : undefined;
+      if (!session || !me) return c.json({ error: "unauthorized" } as const, 401);
+
+      const options = await generateRegistrationOptions({
+        rpName: RP_NAME,
+        rpID: rpId,
+        userName: me.member.name,
+        userID: new TextEncoder().encode(session.memberId),
+        attestationType: "none",
+        // Un appareil qui a déjà une passkey de ce membre n'en crée pas une seconde.
+        excludeCredentials: storage
+          .listPasskeys(session.memberId)
+          .map((passkey) => ({ id: passkey.id })),
+        authenticatorSelection: { residentKey: "required", userVerification: "required" },
+      });
+      const challengeId = crypto.randomUUID();
+      const now = clock();
+      storage.saveChallenge({
+        id: challengeId,
+        kind: "add_passkey",
+        challenge: options.challenge,
+        payload: session.memberId,
+        expiresAt: challengeExpiresAt(now),
+        now,
+      });
+      return c.json({ challengeId, options }, 200);
+    })
+
+    .post("/me/passkeys/verify", jsonBody(RegistrationVerifyBody), async (c) => {
+      const session = resolveSession(c, deps);
+      if (!session) return c.json({ error: "unauthorized" } as const, 401);
+      const { challengeId, response } = c.req.valid("json");
+      const now = clock();
+      const stored = storage.consumeChallenge(challengeId, "add_passkey", now);
+      // Le challenge appartient au membre qui l'a demandé : il ne sert à personne d'autre.
+      if (stored?.payload !== session.memberId) {
+        return c.json({ error: "challenge_invalid" } as const, 400);
+      }
+
+      const verification = await verifyRegistrationResponse({
+        response,
+        expectedChallenge: stored.challenge,
+        expectedOrigin: origin,
+        expectedRPID: rpId,
+        requireUserVerification: true,
+      }).catch(() => undefined);
+      if (!verification?.verified) return c.json({ error: "registration_failed" } as const, 400);
+      const { credential } = verification.registrationInfo;
+
+      const added = storage.addPasskey({
+        id: credential.id,
+        memberId: session.memberId,
+        publicKey: credential.publicKey,
+        counter: credential.counter,
+        transports: credential.transports ?? [],
+        deviceName: deviceName(c.req.header("user-agent")),
+        now,
+      });
+      if (!added.ok) {
+        return added.reason === "exists"
+          ? c.json({ error: "passkey_exists" } as const, 409)
+          : c.json({ error: "unauthorized" } as const, 401);
+      }
+      return c.body(null, 201);
+    })
+
+    .delete("/me/passkeys/:id", (c) => {
+      const session = resolveSession(c, deps);
+      if (!session) return c.json({ error: "unauthorized" } as const, 401);
+      const deleted = storage.deletePasskey(session.memberId, c.req.param("id"));
+      if (deleted.ok) return c.body(null, 204);
+      return deleted.reason === "last"
+        ? c.json({ error: "last_passkey" } as const, 409)
+        : c.json(PASSKEY_NOT_FOUND, 404);
     });
 }
 
-export function requireMe(storage: Pick<Storage, "findMember">, memberId: string): Me {
+export function requireMe(
+  storage: Pick<Storage, "findMember" | "listOtherMembers">,
+  memberId: string,
+): Me {
   const me = getMe(storage, memberId);
   if (!me) throw new Error(`Membre introuvable : ${memberId}`);
   return me;
