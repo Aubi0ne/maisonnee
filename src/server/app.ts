@@ -3,6 +3,7 @@ import { serveStatic } from "hono/bun";
 import { authRoutes, originGuard } from "../modules/auth/server";
 import type { Clock } from "../modules/clock";
 import { invitationRoutes } from "../modules/invitation/server";
+import { recoveryRoutes } from "../modules/recovery/server";
 import type { Storage } from "../modules/storage/server";
 
 export type AppDeps = {
@@ -26,7 +27,8 @@ function apiRoutes(deps: AppDeps) {
         : c.json({ status: "error", db: "error" } as const, 503),
     )
     .route("/", authRoutes(deps))
-    .route("/", invitationRoutes(deps));
+    .route("/", invitationRoutes(deps))
+    .route("/", recoveryRoutes(deps));
 }
 
 /** Un chemin d'asset (`/assets/…` ou segment final avec extension), pas une route de la PWA. */

@@ -1,5 +1,5 @@
-# Liste blanche : seul ce dont l'image a besoin entre dans le contexte (pas de scripts/, donc pas de
-# seed démo ; ni .env, ni bases, ni node_modules/dist locaux).
+# Liste blanche : seul ce dont l'image a besoin entre dans le contexte (de scripts/, seule la commande
+# de récupération, donc pas de seed démo ; ni .env, ni bases, ni node_modules/dist locaux).
 *
 !package.json
 !bun.lock
@@ -8,6 +8,7 @@
 !tsconfig.json
 !public/
 !src/
+!scripts/recovery.ts
 !drizzle/
 !docs/design/tokens.css
 src/**/*.test.ts

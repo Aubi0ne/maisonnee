@@ -1,9 +1,12 @@
-import { and, asc, eq, lte, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, lte, sql } from "drizzle-orm";
 import type { Db } from "../database";
 import { challenges, members, passkeys, sessions } from "../schema";
 
-/** `registration` : création du foyer ; `add_passkey` : nouvelle passkey d'un membre connecté. */
-export type ChallengeKind = "registration" | "add_passkey" | "authentication";
+/**
+ * `registration` : création du foyer ou adhésion ; `recovery` : passkey d'un lien de récupération ;
+ * `add_passkey` : nouvelle passkey d'un membre connecté. Un challenge ne sert qu'à sa cérémonie.
+ */
+export type ChallengeKind = "registration" | "recovery" | "add_passkey" | "authentication";
 
 export type StoredPasskey = {
   readonly id: string;
@@ -149,7 +152,7 @@ export function authSection(db: Db): AuthSection {
           const member = tx
             .select({ householdId: members.householdId })
             .from(members)
-            .where(eq(members.id, input.memberId))
+            .where(and(eq(members.id, input.memberId), isNull(members.removedAt)))
             .get();
           if (!member) return { ok: false, reason: "not_found" };
           if (
@@ -204,7 +207,7 @@ export function authSection(db: Db): AuthSection {
       const member = db
         .select({ householdId: members.householdId })
         .from(members)
-        .where(eq(members.id, input.memberId))
+        .where(and(eq(members.id, input.memberId), isNull(members.removedAt)))
         .get();
       if (!member) throw new Error(`Membre introuvable : ${input.memberId}`);
       db.insert(sessions)

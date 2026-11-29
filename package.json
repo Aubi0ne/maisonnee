@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "bun scripts/dev.ts",
-    "build": "bunx --bun vite build && bun build src/server/main.ts --target=bun --outdir=dist/server",
+    "build": "bunx --bun vite build && bun build src/server/main.ts --target=bun --outdir=dist/server && bun build scripts/recovery.ts --target=bun --outdir=dist/server",
+    "recovery": "bun scripts/recovery.ts",
     "start": "NODE_ENV=production bun dist/server/main.js",
     "lint": "oxlint --deny-warnings",
     "format": "oxfmt",
@@ -49,6 +50,7 @@
     "babel-plugin-react-compiler": "1.0.0",
     "dependency-cruiser": "18.9.0",
     "drizzle-kit": "0.31.11",
+    "fast-check": "4.11.0",
     "git-cliff": "2.14.2",
     "oxfmt": "0.80.0",
     "oxlint": "1.95.0",

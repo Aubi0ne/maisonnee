@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import {
   firstFreeTint,
   householdIsFull,
@@ -125,7 +125,7 @@ export function invitationSection(db: Db): InvitationSection {
           const memberCount = tx
             .select({ id: members.id })
             .from(members)
-            .where(eq(members.householdId, input.householdId))
+            .where(and(eq(members.householdId, input.householdId), isNull(members.removedAt)))
             .all().length;
           if (householdIsFull(memberCount, pendingIn(tx, input.householdId, input.now).length)) {
             return { ok: false, reason: "household_full" } as const;
@@ -201,7 +201,7 @@ export function invitationSection(db: Db): InvitationSection {
           const current = tx
             .select()
             .from(members)
-            .where(eq(members.householdId, row.householdId))
+            .where(and(eq(members.householdId, row.householdId), isNull(members.removedAt)))
             .all();
           const name = validateMemberName(
             input.name,

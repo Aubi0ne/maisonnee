@@ -20,6 +20,10 @@ const invitationTokens: Partial<Record<Instance, string>> = JSON.parse(
   process.env["SHOTS_INVITATIONS"] ?? "{}",
 );
 
+const recoveryTokens: Partial<Record<Instance, string>> = JSON.parse(
+  process.env["SHOTS_RECOVERIES"] ?? "{}",
+);
+
 for (const screen of screens) {
   for (const theme of ["light", "dark"] as const) {
     test(`${screen.name}-${theme}`, async ({ page }) => {
@@ -44,7 +48,10 @@ for (const screen of screens) {
 
       const path =
         typeof screen.path === "function"
-          ? screen.path({ invitationToken: invitationTokens[screen.instance] })
+          ? screen.path({
+              invitationToken: invitationTokens[screen.instance],
+              recoveryToken: recoveryTokens[screen.instance],
+            })
           : screen.path;
       await page.goto(new URL(path, baseUrl).href);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);

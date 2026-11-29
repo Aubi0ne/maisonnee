@@ -3,8 +3,8 @@ import { useState, type FormEvent } from "react";
 import { Button } from "../../../../web/components/ui/Button";
 import { Sheet } from "../../../../web/components/ui/Sheet";
 import { TextField } from "../../../../web/components/ui/TextField";
-import { toast } from "../../../../web/components/ui/Toast";
 import { fr } from "../../../../web/lib/i18n/fr";
+import { shareLink } from "../../../../web/lib/share";
 import { INVITATION_LABEL_MAX } from "../../index";
 import { createInvitationLink, invitationsQuery } from "./queries";
 
@@ -19,21 +19,6 @@ export function InviteSheet({ open, onOpenChange }: InviteSheetProps) {
       <InviteForm onDone={() => onOpenChange(false)} />
     </Sheet>
   );
-}
-
-/** Partage natif (Web Share API) ou, à défaut, copie dans le presse-papiers. */
-async function shareLink(link: string): Promise<"done" | "cancelled" | "failed"> {
-  try {
-    if (typeof navigator.share === "function") {
-      await navigator.share({ title: text.shareTitle, url: link });
-      return "done";
-    }
-    await navigator.clipboard.writeText(link);
-    toast({ message: text.copied });
-    return "done";
-  } catch (error) {
-    return error instanceof Error && error.name === "AbortError" ? "cancelled" : "failed";
-  }
 }
 
 const errorMessage = {
@@ -66,7 +51,11 @@ function InviteForm({ onDone }: { onDone: () => void }) {
 
   async function share(url: string) {
     setError(undefined);
-    const result = await shareLink(url);
+    const result = await shareLink({
+      title: text.shareTitle,
+      url,
+      copiedMessage: text.copied,
+    });
     if (result === "done") onDone();
     else if (result === "failed") setError(text.errors.shareFailed);
   }

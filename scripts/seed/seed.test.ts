@@ -94,6 +94,7 @@ test("l'instance demo a Sam 🐼 (membre, teinte 2) et une invitation en attente
           tint: 2,
           avatar: { kind: "emoji", emoji: "🐼" },
           theme: "auto",
+          joinedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
         },
       ],
     });
@@ -121,5 +122,28 @@ test("l'instance empty n'a ni foyer ni session", async () => {
   } finally {
     storage.close();
     database.cleanup();
+  }
+});
+
+test("l'instance demo n'a pas de lien de récupération, sauf si la capture en demande un pour Sam", async () => {
+  const plain = await createTempDatabase({ instance: "demo", env: {} });
+  const asked = await createTempDatabase({ instance: "demo", env: {}, recoveryLinkFor: "Sam" });
+  const storage = openStorage(asked.path);
+  try {
+    const app = createApp({ storage, clock: systemClock, rpId: "localhost", origin: ORIGIN });
+
+    const res = await app.request("/api/recovery/preview", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: ORIGIN },
+      body: JSON.stringify({ token: asked.recoveryToken }),
+    });
+
+    expect(plain.recoveryToken).toBeUndefined();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ member: { name: "Sam" } });
+  } finally {
+    storage.close();
+    plain.cleanup();
+    asked.cleanup();
   }
 });

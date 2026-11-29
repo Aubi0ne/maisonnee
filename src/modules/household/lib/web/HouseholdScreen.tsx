@@ -6,14 +6,17 @@ import { LargeTitle } from "../../../../web/components/ui/LargeTitle";
 import { ListRow, ListSection } from "../../../../web/components/ui/ListSection";
 import { Skeleton } from "../../../../web/components/ui/Skeleton";
 import { fr } from "../../../../web/lib/i18n/fr";
+import { useMemberSheet } from "../../../../web/lib/memberSheet";
 import { MemberAvatar, meQuery } from "../../../auth/web";
 import { InvitationSection } from "../../../invitation/web";
+import { MemberSheet } from "./MemberSheet";
 import { membersQuery } from "./queries";
 
 export function HouseholdScreen() {
   const { data: me } = useQuery(meQuery);
   const members = useQuery(membersQuery);
-  const { title, nameLabel, memberSection, role } = fr.household;
+  const memberSheet = useMemberSheet();
+  const { title, nameLabel, memberSection, role, openMember } = fr.household;
   return (
     <>
       <LargeTitle title={title} actions={<MemberAvatar />} />
@@ -37,17 +40,25 @@ export function HouseholdScreen() {
         ) : members.data ? (
           <ListSection title={memberSection}>
             {members.data.map((member) => (
-              <ListRow key={member.id}>
-                <Avatar
-                  name={member.name}
-                  tint={member.tint}
-                  emoji={member.avatar.kind === "emoji" ? member.avatar.emoji : undefined}
-                  size={44}
-                />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate font-medium">{member.name}</span>
-                  <span className="text-footnote text-label-2">{role[member.role]}</span>
-                </span>
+              <ListRow key={member.id} className="p-0">
+                <button
+                  type="button"
+                  aria-label={openMember(member.name)}
+                  aria-haspopup="dialog"
+                  onClick={() => memberSheet.show(member.id)}
+                  className="flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left active:opacity-70"
+                >
+                  <Avatar
+                    name={member.name}
+                    tint={member.tint}
+                    emoji={member.avatar.kind === "emoji" ? member.avatar.emoji : undefined}
+                    size={44}
+                  />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate font-medium">{member.name}</span>
+                    <span className="text-footnote text-label-2">{role[member.role]}</span>
+                  </span>
+                </button>
               </ListRow>
             ))}
           </ListSection>
@@ -56,6 +67,7 @@ export function HouseholdScreen() {
         )}
         {me ? <InvitationSection isAdmin={me.member.role === "admin"} /> : null}
       </ScreenContent>
+      <MemberSheet />
     </>
   );
 }

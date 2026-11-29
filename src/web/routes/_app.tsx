@@ -6,9 +6,14 @@ import { TabBar } from "../components/ui/TabBar";
 
 /** Layout sans segment d'URL : les 4 onglets (et le catalogue) partagent la coquille, sous session. */
 export const Route = createFileRoute("/_app")({
-  // `?profil` ouvre la sheet du profil, par-dessus n'importe quel onglet.
-  validateSearch: (search: Record<string, unknown>): { profil?: true } =>
-    search["profil"] === undefined ? {} : { profil: true },
+  // `?profil` ouvre la sheet du profil, par-dessus n'importe quel onglet ; `?membre=<id>`, la fiche
+  // d'un membre (depuis le Foyer).
+  validateSearch: (search: Record<string, unknown>): { profil?: true; membre?: string } => ({
+    ...(search["profil"] === undefined ? {} : { profil: true as const }),
+    ...(typeof search["membre"] === "string" && search["membre"].length > 0
+      ? { membre: search["membre"] }
+      : {}),
+  }),
   beforeLoad: ({ context }) => requireSignedIn(context.queryClient),
   component: AppLayout,
 });
