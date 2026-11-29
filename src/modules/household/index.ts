@@ -71,7 +71,8 @@ export type NameCheck =
   | { readonly ok: true; readonly name: string }
   | { readonly ok: false; readonly reason: "empty" | "too_long" | "taken" };
 
-const sameName = (a: string, b: string) =>
+/** Deux noms désignent le même membre : rognés, sans distinguer majuscules et minuscules. */
+export const sameMemberName = (a: string, b: string) =>
   a.trim().toLocaleLowerCase("fr") === b.trim().toLocaleLowerCase("fr");
 
 function checkLength(raw: string, max: number): NameCheck {
@@ -88,7 +89,7 @@ function checkLength(raw: string, max: number): NameCheck {
 export function validateMemberName(raw: string, activeNames: readonly string[]): NameCheck {
   const checked = checkLength(raw, MEMBER_NAME_MAX);
   if (!checked.ok) return checked;
-  if (activeNames.some((other) => sameName(other, checked.name))) {
+  if (activeNames.some((other) => sameMemberName(other, checked.name))) {
     return { ok: false, reason: "taken" };
   }
   return checked;
@@ -199,6 +200,12 @@ export type MemberView = {
   readonly theme: Theme;
 };
 
+/** Un membre dans la liste du Foyer : il porte en plus son jour d'arrivée. */
+export type HouseholdMemberView = MemberView & {
+  /** Jour d'arrivée dans le foyer (`AAAA-MM-JJ`, fuseau du foyer). */
+  readonly joinedOn: string;
+};
+
 export type HouseholdView = { readonly name: string; readonly timeZone: string };
 
 export type Me = {
@@ -207,3 +214,59 @@ export type Me = {
   /** Teintes du sélecteur du profil : la sienne et les libres (`availableTints`). */
   readonly availableTints: readonly Tint[];
 };
+
+/** Ce qu'un admin peut faire à un membre (fiche du membre, GLOSSARY : Admin, Lien de récupération). */
+export type MemberAction = "promote" | "demote" | "remove" | "recover";
+
+/** Qui agit ou subit : son identifiant et son rôle suffisent aux règles. */
+export type MemberActor = { readonly id: string; readonly role: Role };
+
+export type MemberActionCheck =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: "forbidden" | "last_admin" };
+
+const MEMBER_ACTIONS: readonly MemberAction[] = ["promote", "demote", "remove", "recover"];
+
+const FORBIDDEN = { ok: false, reason: "forbidden" } as const;
+const ALLOWED = { ok: true } as const;
+
+/** La rétrogradation : seul le dernier admin ne peut pas se rétrograder lui-même. */
+function checkDemote(
+  actor: MemberActor,
+  target: MemberActor,
+  adminCount: number,
+): MemberActionCheck {
+  if (target.role !== "admin") return FORBIDDEN;
+  return actor.id === target.id && adminCount <= 1 ? { ok: false, reason: "last_admin" } : ALLOWED;
+}
+
+/**
+ * `actor` peut-il faire `action` à `target` ? `adminCount` : les admins **actifs** du foyer.
+ * Seul un admin agit ; personne ne se retire ni ne se génère de lien de récupération ; le dernier
+ * admin ne se rétrograde pas (`last_admin`, pour expliquer pourquoi l'action est absente). Comme
+ * l'acteur est toujours un admin qui reste en place, aucune action permise ne laisse le foyer sans admin.
+ */
+export function checkMemberAction(
+  actor: MemberActor,
+  target: MemberActor,
+  action: MemberAction,
+  adminCount: number,
+): MemberActionCheck {
+  if (actor.role !== "admin") return FORBIDDEN;
+  if (action === "promote") return target.role === "member" ? ALLOWED : FORBIDDEN;
+  if (action === "demote") return checkDemote(actor, target, adminCount);
+  return actor.id === target.id ? FORBIDDEN : ALLOWED;
+}
+
+/** Les actions que `actor` peut faire à `target`, dans l'ordre d'affichage de la fiche. */
+export function permittedActions(
+  actor: MemberActor,
+  target: MemberActor,
+  adminCount: number,
+): readonly MemberAction[] {
+  return MEMBER_ACTIONS.filter((action) => checkMemberAction(actor, target, action, adminCount).ok);
+}
+
+/** Corps de `PATCH /api/members/:id` : le nouveau rôle (promouvoir ou rétrograder). */
+export const ChangeRoleInput = z.object({ role: z.enum(["admin", "member"]) }).strict();
+export type ChangeRoleInput = z.infer<typeof ChangeRoleInput>;

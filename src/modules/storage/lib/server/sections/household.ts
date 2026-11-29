@@ -1,7 +1,14 @@
-import { and, eq, ne } from "drizzle-orm";
-import type { Role, Theme, Tint } from "../../../../household";
+import { and, eq, isNull, ne } from "drizzle-orm";
+import {
+  checkMemberAction,
+  sameMemberName,
+  type MemberAction,
+  type Role,
+  type Theme,
+  type Tint,
+} from "../../../../household";
 import type { Db } from "../database";
-import { households, members, passkeys } from "../schema";
+import { households, invitations, members, passkeys, recoveryLinks, sessions } from "../schema";
 
 export type NewPasskey = {
   readonly id: string;
@@ -39,6 +46,8 @@ export type StoredMember = {
   /** Emoji de la grille d'avatars ; `undefined` : initiales. */
   readonly avatar: string | undefined;
   readonly theme: Theme;
+  /** Instant d'arrivée dans le foyer. */
+  readonly createdAt: Temporal.Instant;
 };
 
 export type NewMember = {
@@ -70,6 +79,11 @@ export type StoredHousehold = {
   readonly timeZone: string;
 };
 
+/** Issue d'un changement de rôle ou d'un retrait par un admin. */
+export type MemberChange =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: "not_found" | "forbidden" | "last_admin" };
+
 export type HouseholdSection = {
   /** `true` dès qu'un foyer existe : l'instance n'est plus vide (ADR 0011). */
   readonly hasHousehold: () => boolean;
@@ -92,6 +106,28 @@ export type HouseholdSection = {
   readonly updateMember: (memberId: string, patch: MemberPatch) => UpdatedMember;
   /** Les membres actifs du foyer, du plus ancien au plus récent. */
   readonly listMembers: (householdId: string) => readonly StoredMember[];
+  /** Le membre actif de ce nom (sans distinguer la casse), `undefined` s'il n'y en a pas. */
+  readonly findActiveMemberByName: (name: string) => StoredMember | undefined;
+  /**
+   * Un admin promeut (`admin`) ou rétrograde (`member`) un membre actif de son foyer. Les règles du
+   * domaine sont revérifiées dans une transaction qui prend le verrou d'écriture avant de compter
+   * les admins : deux rétrogradations concurrentes ne laissent jamais le foyer sans admin.
+   */
+  readonly changeMemberRole: (input: {
+    readonly actorId: string;
+    readonly targetId: string;
+    readonly role: Role;
+  }) => MemberChange;
+  /**
+   * Retrait doux par un admin, en une transaction : le membre devient un ancien membre (son nom
+   * reste), sa teinte est libérée, ses sessions, passkeys, lien de récupération et invitations en
+   * attente sont révoqués.
+   */
+  readonly removeMember: (input: {
+    readonly actorId: string;
+    readonly targetId: string;
+    readonly now: Temporal.Instant;
+  }) => MemberChange;
 };
 
 const toTint = (value: number) => value as Tint;
@@ -104,10 +140,49 @@ export const toStoredMember = (row: typeof members.$inferSelect): StoredMember =
   tint: toTint(row.tint),
   avatar: row.avatar ?? undefined,
   theme: row.theme,
+  createdAt: Temporal.Instant.from(row.createdAt),
 });
+
+const activeMember = (id: string) => and(eq(members.id, id), isNull(members.removedAt));
 
 const isUniqueViolation = (error: unknown) =>
   error instanceof Error && "code" in error && error.code === "SQLITE_CONSTRAINT_UNIQUE";
+
+/**
+ * Dans une transaction déjà ouverte : retrouve l'acteur et la cible (actifs, du même foyer), fait
+ * juger l'action par le domaine d'après les admins actifs d'à présent, puis `apply` l'écrit.
+ */
+function withActorAndTarget(
+  tx: Pick<Db, "select">,
+  actorId: string,
+  targetId: string,
+  action: MemberAction,
+  apply: () => void,
+): MemberChange {
+  const actor = tx.select().from(members).where(activeMember(actorId)).get();
+  if (!actor) return { ok: false, reason: "forbidden" };
+  const target = tx
+    .select()
+    .from(members)
+    .where(and(activeMember(targetId), eq(members.householdId, actor.householdId)))
+    .get();
+  if (!target) return { ok: false, reason: "not_found" };
+  const adminCount = tx
+    .select({ id: members.id })
+    .from(members)
+    .where(
+      and(
+        eq(members.householdId, actor.householdId),
+        eq(members.role, "admin"),
+        isNull(members.removedAt),
+      ),
+    )
+    .all().length;
+  const checked = checkMemberAction(actor, target, action, adminCount);
+  if (!checked.ok) return checked;
+  apply();
+  return { ok: true };
+}
 
 export function householdSection(db: Db): HouseholdSection {
   return {
@@ -164,7 +239,7 @@ export function householdSection(db: Db): HouseholdSection {
         .select({ member: members, household: households })
         .from(members)
         .innerJoin(households, eq(households.id, members.householdId))
-        .where(eq(members.id, memberId))
+        .where(activeMember(memberId))
         .get();
       if (!row) return undefined;
       return {
@@ -181,13 +256,19 @@ export function householdSection(db: Db): HouseholdSection {
       const own = db
         .select({ householdId: members.householdId })
         .from(members)
-        .where(eq(members.id, memberId))
+        .where(activeMember(memberId))
         .get();
       if (!own) return [];
       return db
         .select()
         .from(members)
-        .where(and(eq(members.householdId, own.householdId), ne(members.id, memberId)))
+        .where(
+          and(
+            eq(members.householdId, own.householdId),
+            ne(members.id, memberId),
+            isNull(members.removedAt),
+          ),
+        )
         .all()
         .map(toStoredMember);
     },
@@ -234,16 +315,11 @@ export function householdSection(db: Db): HouseholdSection {
           const exists = db
             .select({ id: members.id })
             .from(members)
-            .where(eq(members.id, memberId))
+            .where(activeMember(memberId))
             .get();
           return exists ? { ok: true } : { ok: false, reason: "not_found" };
         }
-        const updated = db
-          .update(members)
-          .set(set)
-          .where(eq(members.id, memberId))
-          .returning()
-          .get();
+        const updated = db.update(members).set(set).where(activeMember(memberId)).returning().get();
         return updated ? { ok: true } : { ok: false, reason: "not_found" };
       } catch (error) {
         if (isUniqueViolation(error)) return { ok: false, reason: "tint_taken" };
@@ -254,9 +330,50 @@ export function householdSection(db: Db): HouseholdSection {
       db
         .select()
         .from(members)
-        .where(eq(members.householdId, householdId))
+        .where(and(eq(members.householdId, householdId), isNull(members.removedAt)))
         .orderBy(members.createdAt, members.tint)
         .all()
         .map(toStoredMember),
+
+    findActiveMemberByName: (name) =>
+      db
+        .select()
+        .from(members)
+        .where(isNull(members.removedAt))
+        .all()
+        .map(toStoredMember)
+        .find((member) => sameMemberName(member.name, name)),
+
+    changeMemberRole: ({ actorId, targetId, role }) =>
+      db.transaction(
+        (tx): MemberChange =>
+          withActorAndTarget(tx, actorId, targetId, role === "admin" ? "promote" : "demote", () => {
+            tx.update(members).set({ role }).where(eq(members.id, targetId)).run();
+          }),
+        { behavior: "immediate" },
+      ),
+
+    removeMember: ({ actorId, targetId, now }) =>
+      db.transaction(
+        (tx): MemberChange =>
+          withActorAndTarget(tx, actorId, targetId, "remove", () => {
+            const removedAt = now.toString();
+            tx.update(members).set({ removedAt }).where(eq(members.id, targetId)).run();
+            tx.delete(sessions).where(eq(sessions.memberId, targetId)).run();
+            tx.delete(passkeys).where(eq(passkeys.memberId, targetId)).run();
+            tx.delete(recoveryLinks).where(eq(recoveryLinks.memberId, targetId)).run();
+            tx.update(invitations)
+              .set({ revokedAt: removedAt })
+              .where(
+                and(
+                  eq(invitations.createdBy, targetId),
+                  isNull(invitations.usedAt),
+                  isNull(invitations.revokedAt),
+                ),
+              )
+              .run();
+          }),
+        { behavior: "immediate" },
+      ),
   };
 }

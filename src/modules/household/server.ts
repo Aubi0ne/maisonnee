@@ -14,6 +14,7 @@ import {
   validateNewHousehold,
   type CreateHouseholdFailure as InvalidInput,
   type CreateHouseholdInput,
+  type HouseholdMemberView,
   type Me,
   type MemberView,
   type UpdateProfileInput,
@@ -81,6 +82,15 @@ export const toMemberView = (member: StoredMember): MemberView => ({
   tint: member.tint,
   avatar: avatarOf(member.avatar),
   theme: member.theme,
+});
+
+/** Un membre de la liste du Foyer : son jour d'arrivée est celui du fuseau du foyer. */
+export const toHouseholdMemberView = (
+  member: StoredMember,
+  timeZone: string,
+): HouseholdMemberView => ({
+  ...toMemberView(member),
+  joinedOn: member.createdAt.toZonedDateTimeISO(timeZone).toPlainDate().toString(),
 });
 
 /** Le membre et son foyer tels que les voient les écrans. */

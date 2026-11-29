@@ -5,7 +5,9 @@
  * - Création du foyer : `POST /household/register/options` puis `/verify` (le foyer et sa passkey
  *   sont créés ensemble, seulement sur une instance vide) ; la création elle-même est le service
  *   `createHousehold` du module household, qui ignore WebAuthn.
- * - Foyer : `GET /household` liste les membres (visibles de tout membre connecté).
+ * - Foyer : `GET /household` liste les membres actifs (visibles de tout membre connecté) ; un admin
+ *   change un rôle (`PATCH /members/:id`) ou retire un membre (`DELETE /members/:id`), avec les
+ *   règles du domaine revérifiées en transaction.
  * - Connexion sans identifiant : `POST /auth/login/options` puis `/verify` (passkey découvrable).
  * - Sessions : jeton aléatoire de 32 octets en cookie `__Host-session` ; seul son SHA-256 est
  *   stocké. Valable 30 j, prolongée au plus une fois par 24 h d'usage.
@@ -28,12 +30,13 @@ import { validator } from "hono/validator";
 import { z } from "zod";
 import type { Clock } from "../clock";
 import {
+  ChangeRoleInput,
   CreateHouseholdInput,
   UpdateProfileInput,
   validateNewHousehold,
   type Me,
 } from "../household";
-import { createHousehold, getMe, toMemberView, updateProfile } from "../household/server";
+import { createHousehold, getMe, toHouseholdMemberView, updateProfile } from "../household/server";
 import type { NewPasskey, Storage, StoredMember } from "../storage/server";
 import {
   challengeExpiresAt,
@@ -235,6 +238,14 @@ const ageSeconds = (then: Temporal.Instant, now: Temporal.Instant) =>
   Math.max(0, Math.round(now.since(then).total("seconds")));
 
 const PASSKEY_NOT_FOUND = { error: "not_found" } as const;
+
+/** Refus d'un changement de rôle ou d'un retrait : 404 inconnu, 403 interdit, 409 dernier admin. */
+function memberChangeFailure(c: Context, reason: "not_found" | "forbidden" | "last_admin") {
+  if (reason === "not_found") return c.json({ error: reason } as const, 404);
+  return reason === "forbidden"
+    ? c.json({ error: reason } as const, 403)
+    : c.json({ error: reason } as const, 409);
+}
 /**
  * Début d'une cérémonie d'enregistrement : options WebAuthn pour `memberId`, et challenge à usage
  * unique qui garde `payload` (validé par l'appelant) jusqu'à la vérification.
@@ -417,8 +428,34 @@ export function authRoutes(deps: AuthDeps) {
     .get("/household", (c) => {
       const member = currentMember(c, deps);
       if (!member) return c.json({ error: "unauthorized" } as const, 401);
-      const members = storage.listMembers(member.householdId).map(toMemberView);
+      const timeZone = storage.findMember(member.id)?.household.timeZone;
+      if (!timeZone) return c.json({ error: "unauthorized" } as const, 401);
+      const members = storage
+        .listMembers(member.householdId)
+        .map((other) => toHouseholdMemberView(other, timeZone));
       return c.json({ members }, 200);
+    })
+
+    .patch("/members/:id", jsonBody(ChangeRoleInput), (c) => {
+      const member = currentMember(c, deps);
+      if (!member) return c.json({ error: "unauthorized" } as const, 401);
+      const changed = storage.changeMemberRole({
+        actorId: member.id,
+        targetId: c.req.param("id"),
+        role: c.req.valid("json").role,
+      });
+      return changed.ok ? c.body(null, 204) : memberChangeFailure(c, changed.reason);
+    })
+
+    .delete("/members/:id", (c) => {
+      const member = currentMember(c, deps);
+      if (!member) return c.json({ error: "unauthorized" } as const, 401);
+      const removed = storage.removeMember({
+        actorId: member.id,
+        targetId: c.req.param("id"),
+        now: clock(),
+      });
+      return removed.ok ? c.body(null, 204) : memberChangeFailure(c, removed.reason);
     })
 
     .get("/me", (c) => {

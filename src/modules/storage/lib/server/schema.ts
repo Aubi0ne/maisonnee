@@ -1,5 +1,6 @@
 // Schéma Drizzle unique (source de `bun run db:generate`, ADR 0003). Instants en ISO-8601 UTC ;
 // chaque table métier porte `household_id`.
+import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const households = sqliteTable("households", {
@@ -25,12 +26,15 @@ export const members = sqliteTable(
       .notNull()
       .default("auto"),
     createdAt: text("created_at").notNull(),
+    /** Retrait doux : un ancien membre garde son nom (historique) mais n'est plus actif. */
+    removedAt: text("removed_at"),
   },
   (table) => [
     index("members_household_idx").on(table.householdId),
-    // Une teinte par membre dans un foyer. Aucun membre n'est encore retiré : quand les anciens
-    // membres arriveront (T7), l'index deviendra partiel (membres actifs seulement).
-    uniqueIndex("members_household_tint_unique").on(table.householdId, table.tint),
+    // Une teinte par membre **actif** : celle d'un ancien membre est libre (il garde sa ligne).
+    uniqueIndex("members_household_tint_unique")
+      .on(table.householdId, table.tint)
+      .where(sql`${table.removedAt} is null`),
   ],
 );
 
@@ -55,6 +59,21 @@ export const invitations = sqliteTable(
   },
   (table) => [index("invitations_household_idx").on(table.householdId)],
 );
+
+/**
+ * Lien de récupération : au plus un par membre (un nouveau remplace le précédent). Seul le SHA-256
+ * (hex) du jeton est stocké ; l'état se déduit des instants.
+ */
+export const recoveryLinks = sqliteTable("recovery_links", {
+  memberId: text("member_id")
+    .primaryKey()
+    .references(() => members.id),
+  tokenHash: text("token_hash").notNull().unique(),
+  /** L'admin qui l'a généré ; absent quand c'est la commande opérateur. */
+  createdBy: text("created_by").references(() => members.id),
+  createdAt: text("created_at").notNull(),
+  usedAt: text("used_at"),
+});
 
 export const passkeys = sqliteTable(
   "passkeys",

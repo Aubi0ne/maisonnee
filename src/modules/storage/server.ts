@@ -8,6 +8,7 @@ import { authSection, type AuthSection } from "./lib/server/sections/auth";
 import { healthSection, type HealthSection } from "./lib/server/sections/health";
 import { householdSection, type HouseholdSection } from "./lib/server/sections/household";
 import { invitationSection, type InvitationSection } from "./lib/server/sections/invitation";
+import { recoverySection, type RecoverySection } from "./lib/server/sections/recovery";
 
 export type {
   AddedPasskey,
@@ -23,6 +24,7 @@ export type { HealthSection } from "./lib/server/sections/health";
 export type {
   CreatedHousehold,
   HouseholdSection,
+  MemberChange,
   MemberPatch,
   NewHousehold,
   NewMember,
@@ -40,7 +42,18 @@ export type {
   StoredInvitation,
 } from "./lib/server/sections/invitation";
 
-export type Storage = HealthSection & HouseholdSection & AuthSection & InvitationSection;
+export type {
+  ConsumedRecoveryLink,
+  FoundRecoveryLink,
+  RecoverySection,
+  SavedRecoveryLink,
+} from "./lib/server/sections/recovery";
+
+export type Storage = HealthSection &
+  HouseholdSection &
+  AuthSection &
+  InvitationSection &
+  RecoverySection;
 
 export type OpenedStorage = Storage & {
   /** Ferme la base : toute opération ultérieure échoue. */
@@ -55,6 +68,7 @@ export function openStorage(path: string): OpenedStorage {
     ...householdSection(db),
     ...authSection(db),
     ...invitationSection(db),
+    ...recoverySection(db),
     close: () => sqlite.close(),
   };
 }

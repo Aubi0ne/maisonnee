@@ -22,6 +22,13 @@
       "when": 1795944617311,
       "tag": "0002_profil_membre",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1795945677366,
+      "tag": "0003_membres_retires_recuperation",
+      "breakpoints": true
     }
   ]
 }
