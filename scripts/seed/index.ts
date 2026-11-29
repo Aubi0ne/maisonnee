@@ -11,12 +11,21 @@ import { demoContent } from "./content";
 /** `demo` : migrée et seedée ; `empty` : seulement migrée. */
 export type Instance = "demo" | "empty";
 
-export type SeedContext = { storage: Storage; clock: Clock };
+export type SeedContext = {
+  storage: Storage;
+  clock: Clock;
+  /** Ce que les seeders précédents ont rendu (ex. `adminId` du foyer créé par le premier). */
+  seeded: SeedOutput;
+};
 
 /** Ce qu'un seeder rend observable au script appelant. */
 export type SeedOutput = {
   /** Jeton de session (cookie `__Host-session`) du membre de démo Alex. */
   sessionToken?: string;
+  /** Identifiant d'Alex, admin du foyer de démo : les seeders suivants agissent en son nom. */
+  adminId?: string;
+  /** Jeton en clair de l'invitation en attente « Pour Camille » (page `/rejoindre#<jeton>`). */
+  invitationToken?: string;
 };
 
 /** Ajoute du contenu de démo en appelant les fonctions du serveur. */
@@ -26,6 +35,8 @@ export type TempDatabase = {
   path: string;
   /** Jeton de session d'Alex (instance `demo` seulement). */
   sessionToken?: string | undefined;
+  /** Jeton de l'invitation « Pour Camille » (instance `demo` seulement). */
+  invitationToken?: string | undefined;
   /** Supprime la base et son dossier temporaire ; idempotent. */
   cleanup: () => void;
 };
@@ -51,14 +62,14 @@ export async function createTempDatabase({
   const dir = mkdtempSync(join(tmpdir(), `maisonnee-${instance}-`));
   const cleanup = () => rmSync(dir, { recursive: true, force: true });
   const path = join(dir, "maisonnee.db");
-  let sessionToken: string | undefined;
+  const seeded: SeedOutput = {};
   try {
     const storage = openStorage(path);
     try {
       if (instance === "demo") {
         for (const seed of seeders) {
-          const output = await seed({ storage, clock });
-          sessionToken ??= output?.sessionToken;
+          const output = await seed({ storage, clock, seeded });
+          Object.assign(seeded, output);
         }
       }
     } finally {
@@ -68,5 +79,10 @@ export async function createTempDatabase({
     cleanup();
     throw error;
   }
-  return { path, cleanup, sessionToken };
+  return {
+    path,
+    cleanup,
+    sessionToken: seeded.sessionToken,
+    invitationToken: seeded.invitationToken,
+  };
 }

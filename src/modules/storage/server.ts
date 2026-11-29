@@ -7,6 +7,7 @@ import { openDatabase } from "./lib/server/database";
 import { authSection, type AuthSection } from "./lib/server/sections/auth";
 import { healthSection, type HealthSection } from "./lib/server/sections/health";
 import { householdSection, type HouseholdSection } from "./lib/server/sections/household";
+import { invitationSection, type InvitationSection } from "./lib/server/sections/invitation";
 
 export type {
   AuthSection,
@@ -23,8 +24,16 @@ export type {
   StoredHousehold,
   StoredMember,
 } from "./lib/server/sections/household";
+export type {
+  FoundInvitation,
+  InvitationSection,
+  JoinedHousehold,
+  NewInvitation,
+  NewJoiningMember,
+  StoredInvitation,
+} from "./lib/server/sections/invitation";
 
-export type Storage = HealthSection & HouseholdSection & AuthSection;
+export type Storage = HealthSection & HouseholdSection & AuthSection & InvitationSection;
 
 export type OpenedStorage = Storage & {
   /** Ferme la base : toute opération ultérieure échoue. */
@@ -38,6 +47,7 @@ export function openStorage(path: string): OpenedStorage {
     ...healthSection(db),
     ...householdSection(db),
     ...authSection(db),
+    ...invitationSection(db),
     close: () => sqlite.close(),
   };
 }

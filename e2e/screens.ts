@@ -1,7 +1,7 @@
 // Registre des écrans capturés par `bun run shots` (revue de design, docs/agents/design-review.md).
 // Un ticket UI n'a qu'à ajouter ses entrées ici : chaque écran est capturé en clair et en sombre
 // dans `$SHOTS_DIR/<nom>-light.png` et `$SHOTS_DIR/<nom>-dark.png`.
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import type { Instance } from "../scripts/seed";
 import { fr } from "../src/web/lib/i18n/fr";
 
@@ -9,11 +9,17 @@ import { fr } from "../src/web/lib/i18n/fr";
  * membre du seed de l'instance `demo`, sans passer par WebAuthn. */
 export type ScreenAuth = "none" | "alex";
 
+/** Ce que le seed de l'instance a produit pour les écrans dont l'adresse en dépend. */
+export type ScreenContext = {
+  /** Jeton en clair de l'invitation « Pour Camille » (fragment de `/rejoindre`). */
+  invitationToken?: string | undefined;
+};
+
 export type Screen = {
   /** Nom de fichier : `<name>-<thème>.png` (unique). */
   name: string;
-  /** Chemin de l'écran dans la PWA. */
-  path: string;
+  /** Chemin de l'écran dans la PWA ; une fonction quand il porte un jeton issu du seed. */
+  path: string | ((context: ScreenContext) => string);
   /** Base servie : `demo` (seedée) ou `empty` (seulement migrée). */
   instance: Instance;
   auth: ScreenAuth;
@@ -27,14 +33,9 @@ export type Screen = {
 const title = (name: string) => (page: Page) =>
   page.getByRole("heading", { level: 1, name }).waitFor();
 
-/**
- * Clique sur le bouton d'ouverture, puis attend que l'élément ouvert soit posé : même position et
- * opacité pleine sur plusieurs images consécutives (fin du ressort d'entrée).
- */
-const openAndSettle = (button: string, opened: (page: Page) => Locator) => async (page: Page) => {
-  await title(fr.catalogue.title)(page);
-  await page.getByRole("button", { name: button }).click();
-  await opened(page).evaluate(
+/** Attend que l'élément soit posé : même position et opacité pleine sur plusieurs images. */
+const settle = (target: Locator) =>
+  target.evaluate(
     (element) =>
       new Promise<void>((resolve) => {
         let last = "";
@@ -54,7 +55,18 @@ const openAndSettle = (button: string, opened: (page: Page) => Locator) => async
         requestAnimationFrame(tick);
       }),
   );
-};
+
+/**
+ * Clique sur le bouton d'ouverture, puis attend que l'élément ouvert soit posé : même position et
+ * opacité pleine sur plusieurs images consécutives (fin du ressort d'entrée).
+ */
+const openAndSettle =
+  (button: string, opened: (page: Page) => Locator, pageTitle: string = fr.catalogue.title) =>
+  async (page: Page) => {
+    await title(pageTitle)(page);
+    await page.getByRole("button", { name: button }).click();
+    await settle(opened(page));
+  };
 
 export const screens: readonly Screen[] = [
   {
@@ -110,7 +122,38 @@ export const screens: readonly Screen[] = [
     path: "/foyer",
     instance: "demo",
     auth: "alex",
-    prepare: title(fr.household.title),
+    prepare: async (page) => {
+      await title(fr.household.title)(page);
+      await page.getByRole("button", { name: fr.household.invite }).waitFor();
+      await page.getByText("Sam", { exact: true }).waitFor();
+      await page.getByText("Camille", { exact: true }).waitFor();
+    },
+  },
+  {
+    name: "invitation-sheet",
+    path: "/foyer",
+    instance: "demo",
+    auth: "alex",
+    prepare: async (page) => {
+      await openAndSettle(
+        fr.household.invite,
+        (current) => current.getByRole("dialog", { name: fr.invitation.sheetTitle }),
+        fr.household.title,
+      )(page);
+      await page.getByRole("button", { name: fr.invitation.create }).click();
+      await page.getByLabel(fr.invitation.linkLabel).waitFor();
+      await settle(page.getByRole("dialog", { name: fr.invitation.sheetTitle }));
+    },
+  },
+  {
+    name: "rejoindre",
+    path: ({ invitationToken }) => `/rejoindre#${invitationToken ?? ""}`,
+    instance: "demo",
+    auth: "none",
+    prepare: async (page) => {
+      await title(fr.join.title)(page);
+      await expect(page.getByLabel(fr.join.name.label)).toHaveValue("Camille");
+    },
   },
   {
     name: "catalogue",

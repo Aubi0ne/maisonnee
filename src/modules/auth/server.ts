@@ -5,6 +5,7 @@
  * - Création du foyer : `POST /household/register/options` puis `/verify` (le foyer et sa passkey
  *   sont créés ensemble, seulement sur une instance vide) ; la création elle-même est le service
  *   `createHousehold` du module household, qui ignore WebAuthn.
+ * - Foyer : `GET /household` liste les membres (visibles de tout membre connecté).
  * - Connexion sans identifiant : `POST /auth/login/options` puis `/verify` (passkey découvrable).
  * - Sessions : jeton aléatoire de 32 octets en cookie `__Host-session` ; seul son SHA-256 est
  *   stocké. Valable 30 j, prolongée au plus une fois par 24 h d'usage.
@@ -25,8 +26,8 @@ import { validator } from "hono/validator";
 import { z } from "zod";
 import type { Clock } from "../clock";
 import { CreateHouseholdInput, validateNewHousehold, type Me } from "../household";
-import { createHousehold, getMe } from "../household/server";
-import type { Storage } from "../storage/server";
+import { createHousehold, getMe, toMemberView } from "../household/server";
+import type { NewPasskey, Storage, StoredMember } from "../storage/server";
 import {
   challengeExpiresAt,
   deviceName,
@@ -49,13 +50,15 @@ const RP_NAME = "Maisonnée";
 const COOKIE_NAME = SESSION_COOKIE.replace("__Host-", "");
 const SESSION_MAX_AGE_SECONDS = SESSION_TTL.total("seconds");
 
-const sha256Hex = (value: string) => new Bun.CryptoHasher("sha256").update(value).digest("hex");
+/** SHA-256 en hexadécimal : seule empreinte stockée des jetons (sessions, invitations). */
+export const sha256Hex = (value: string) =>
+  new Bun.CryptoHasher("sha256").update(value).digest("hex");
 
 function newSessionToken(): string {
   return Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
 }
 
-function setSessionCookie(c: Context, token: string) {
+export function setSessionCookie(c: Context, token: string) {
   setCookie(c, COOKIE_NAME, token, {
     prefix: "host",
     httpOnly: true,
@@ -124,6 +127,12 @@ function resolveSession(c: Context, { storage, clock }: AuthDeps) {
     setSessionCookie(c, token);
   }
   return { memberId: session.memberId, tokenHash };
+}
+
+/** Le membre connecté (cookie de session valide), `undefined` sinon : les routes répondent 401. */
+export function currentMember(c: Context, deps: AuthDeps): StoredMember | undefined {
+  const session = resolveSession(c, deps);
+  return session ? deps.storage.findMember(session.memberId)?.member : undefined;
 }
 
 // Formes JSON produites par `@simplewebauthn/browser` (types du paquet) : le point d'entrée décrit
@@ -198,7 +207,7 @@ const AuthenticationResponse = z
       : { authenticatorAttachment: value.authenticatorAttachment }),
     type: value.type,
   }));
-const RegistrationVerifyBody = z.object({
+export const RegistrationVerifyBody = z.object({
   challengeId: z.string().min(1),
   response: RegistrationResponse,
 });
@@ -208,12 +217,80 @@ const LoginVerifyBody = z.object({
 });
 
 /** Valide le corps JSON avec un schéma Zod : 400 `invalid_input` sinon. */
-const jsonBody = <S extends z.ZodType>(schema: S) =>
+export const jsonBody = <S extends z.ZodType>(schema: S) =>
   validator("json", (value, c) => {
     const parsed = schema.safeParse(value);
     if (!parsed.success) return c.json({ error: "invalid_input" } as const, 400);
     return parsed.data as z.output<S>;
   });
+
+/**
+ * Début d'une cérémonie d'enregistrement : options WebAuthn pour `memberId`, et challenge à usage
+ * unique qui garde `payload` (validé par l'appelant) jusqu'à la vérification.
+ */
+export async function beginRegistration(
+  { storage, clock, rpId }: AuthDeps,
+  input: { readonly memberId: string; readonly userName: string; readonly payload: unknown },
+) {
+  const options = await generateRegistrationOptions({
+    rpName: RP_NAME,
+    rpID: rpId,
+    userName: input.userName,
+    userID: new TextEncoder().encode(input.memberId),
+    attestationType: "none",
+    authenticatorSelection: { residentKey: "required", userVerification: "required" },
+  });
+  const challengeId = crypto.randomUUID();
+  const now = clock();
+  storage.saveChallenge({
+    id: challengeId,
+    kind: "registration",
+    challenge: options.challenge,
+    payload: JSON.stringify(input.payload),
+    expiresAt: challengeExpiresAt(now),
+    now,
+  });
+  return { challengeId, options };
+}
+
+/**
+ * Fin de la cérémonie : consomme le challenge, vérifie la réponse du navigateur et rend la passkey
+ * à enregistrer avec le `payload` gardé au début.
+ */
+export async function finishRegistration(
+  { storage, clock, rpId, origin }: AuthDeps,
+  input: {
+    readonly challengeId: string;
+    readonly response: RegistrationResponseJSON;
+    readonly userAgent: string | undefined;
+  },
+): Promise<
+  | { readonly ok: true; readonly payload: unknown; readonly passkey: NewPasskey }
+  | { readonly ok: false; readonly reason: "challenge_invalid" | "registration_failed" }
+> {
+  const stored = storage.consumeChallenge(input.challengeId, "registration", clock());
+  if (!stored?.payload) return { ok: false, reason: "challenge_invalid" };
+  const verification = await verifyRegistrationResponse({
+    response: input.response,
+    expectedChallenge: stored.challenge,
+    expectedOrigin: origin,
+    expectedRPID: rpId,
+    requireUserVerification: true,
+  }).catch(() => undefined);
+  if (!verification?.verified) return { ok: false, reason: "registration_failed" };
+  const { credential } = verification.registrationInfo;
+  return {
+    ok: true,
+    payload: JSON.parse(stored.payload) as unknown,
+    passkey: {
+      id: credential.id,
+      publicKey: credential.publicKey,
+      counter: credential.counter,
+      transports: credential.transports ?? [],
+      deviceName: deviceName(input.userAgent),
+    },
+  };
+}
 
 type PendingHousehold = {
   householdName: string;
@@ -236,58 +313,33 @@ export function authRoutes(deps: AuthDeps) {
       if (!valid.ok) return c.json({ error: valid.reason } as const, 400);
 
       const memberId = crypto.randomUUID();
-      const options = await generateRegistrationOptions({
-        rpName: RP_NAME,
-        rpID: rpId,
-        userName: valid.memberName,
-        userID: new TextEncoder().encode(memberId),
-        attestationType: "none",
-        authenticatorSelection: { residentKey: "required", userVerification: "required" },
-      });
-      const challengeId = crypto.randomUUID();
-      const now = clock();
       const pending: PendingHousehold = {
         householdName: valid.householdName,
         memberName: valid.memberName,
         timeZone: valid.timeZone,
         memberId,
       };
-      storage.saveChallenge({
-        id: challengeId,
-        kind: "registration",
-        challenge: options.challenge,
-        payload: JSON.stringify(pending),
-        expiresAt: challengeExpiresAt(now),
-        now,
+      const { challengeId, options } = await beginRegistration(deps, {
+        memberId,
+        userName: valid.memberName,
+        payload: pending,
       });
       return c.json({ challengeId, options }, 200);
     })
 
     .post("/household/register/verify", jsonBody(RegistrationVerifyBody), async (c) => {
       const { challengeId, response } = c.req.valid("json");
-      const stored = storage.consumeChallenge(challengeId, "registration", clock());
-      if (!stored?.payload) return c.json({ error: "challenge_invalid" } as const, 400);
-      const pending = JSON.parse(stored.payload) as PendingHousehold;
-
-      const verification = await verifyRegistrationResponse({
+      const finished = await finishRegistration(deps, {
+        challengeId,
         response,
-        expectedChallenge: stored.challenge,
-        expectedOrigin: origin,
-        expectedRPID: rpId,
-        requireUserVerification: true,
-      }).catch(() => undefined);
-      if (!verification?.verified) return c.json({ error: "registration_failed" } as const, 400);
-      const { credential } = verification.registrationInfo;
+        userAgent: c.req.header("user-agent"),
+      });
+      if (!finished.ok) return c.json({ error: finished.reason } as const, 400);
+      const pending = finished.payload as PendingHousehold;
 
       const created = createHousehold(storage, clock, pending, {
         memberId: pending.memberId,
-        passkey: {
-          id: credential.id,
-          publicKey: credential.publicKey,
-          counter: credential.counter,
-          transports: credential.transports ?? [],
-          deviceName: deviceName(c.req.header("user-agent")),
-        },
+        passkey: finished.passkey,
       });
       if (!created.ok) {
         return created.reason === "household_exists"
@@ -351,6 +403,13 @@ export function authRoutes(deps: AuthDeps) {
       return c.body(null, 204);
     })
 
+    .get("/household", (c) => {
+      const member = currentMember(c, deps);
+      if (!member) return c.json({ error: "unauthorized" } as const, 401);
+      const members = storage.listMembers(member.householdId).map(toMemberView);
+      return c.json({ members }, 200);
+    })
+
     .get("/me", (c) => {
       const session = resolveSession(c, deps);
       const me = session ? getMe(storage, session.memberId) : undefined;
@@ -359,7 +418,7 @@ export function authRoutes(deps: AuthDeps) {
     });
 }
 
-function requireMe(storage: Storage, memberId: string): Me {
+export function requireMe(storage: Pick<Storage, "findMember">, memberId: string): Me {
   const me = getMe(storage, memberId);
   if (!me) throw new Error(`Membre introuvable : ${memberId}`);
   return me;

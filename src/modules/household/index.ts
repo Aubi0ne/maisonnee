@@ -12,6 +12,54 @@ export type Role = "admin" | "member";
 export type Tint = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 export const MEMBER_NAME_MAX = 30;
+/** Capacité d'un foyer : membres actifs + invitations en attente ≤ 8 (une teinte par membre). */
+export const HOUSEHOLD_CAPACITY = 8;
+
+/** Grille fixe des avatars emoji (animaux et visages) ; un EmojiPicker complet viendra plus tard. */
+export const AVATAR_EMOJIS: readonly string[] = [
+  "🦊",
+  "🐼",
+  "🐻",
+  "🐨",
+  "🐯",
+  "🦁",
+  "🐮",
+  "🐷",
+  "🐸",
+  "🐵",
+  "🐔",
+  "🐧",
+  "🦉",
+  "🦄",
+  "🐝",
+  "🦋",
+  "🐢",
+  "🐙",
+  "🐬",
+  "🦒",
+  "🐘",
+  "🦔",
+  "🐰",
+  "🐶",
+  "🐱",
+  "😀",
+  "😎",
+  "🤓",
+  "🥳",
+  "😴",
+];
+
+export function isAvatarEmoji(value: string): boolean {
+  return AVATAR_EMOJIS.includes(value);
+}
+
+/**
+ * Le foyer ne peut plus inviter personne : chaque membre actif et chaque invitation en attente
+ * occupe une place.
+ */
+export function householdIsFull(activeMembers: number, pendingInvitations: number): boolean {
+  return activeMembers + pendingInvitations >= HOUSEHOLD_CAPACITY;
+}
 export const HOUSEHOLD_NAME_MAX = 60;
 const TINTS: readonly Tint[] = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -100,14 +148,21 @@ export const CreateHouseholdInput = z.object({
 });
 export type CreateHouseholdInput = z.infer<typeof CreateHouseholdInput>;
 
+/** Avatar d'un membre : ses initiales, ou l'emoji de la grille qu'il a choisi. */
+export type Avatar =
+  | { readonly kind: "initials" }
+  | { readonly kind: "emoji"; readonly emoji: string };
+
+export const avatarOf = (emoji: string | undefined): Avatar =>
+  emoji ? { kind: "emoji", emoji } : { kind: "initials" };
+
 /** Un membre tel que le voient les écrans. */
 export type MemberView = {
   readonly id: string;
   readonly name: string;
   readonly role: Role;
   readonly tint: Tint;
-  /** Initiales pour l'instant ; l'emoji choisi arrive avec le ticket T6. */
-  readonly avatar: { readonly kind: "initials" };
+  readonly avatar: Avatar;
 };
 
 export type HouseholdView = { readonly name: string; readonly timeZone: string };

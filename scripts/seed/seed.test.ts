@@ -19,7 +19,7 @@ test("refuse de tourner si NODE_ENV=production, sans rien seeder", async () => {
   expect(seeded).toBe(false);
 });
 
-test("l'instance demo contient le foyer des Martin avec Alex admin et un jeton de session pour Alex", async () => {
+test("l'instance demo contient le foyer des Martin avec Alex admin 🦊 et un jeton de session pour Alex", async () => {
   const database = await createTempDatabase({ instance: "demo", env: {} });
   const storage = openStorage(database.path);
   try {
@@ -36,9 +36,51 @@ test("l'instance demo contient le foyer des Martin avec Alex admin et un jeton d
         name: "Alex",
         role: "admin",
         tint: 1,
-        avatar: { kind: "initials" },
+        avatar: { kind: "emoji", emoji: "🦊" },
       },
       household: { name: "La maison des Martin", timeZone: "Europe/Paris" },
+    });
+  } finally {
+    storage.close();
+    database.cleanup();
+  }
+});
+
+test("l'instance demo a Sam 🐼 (membre, teinte 2) et une invitation en attente « Pour Camille » dont le jeton est rendu", async () => {
+  const database = await createTempDatabase({ instance: "demo", env: {} });
+  const storage = openStorage(database.path);
+  try {
+    const app = createApp({ storage, clock: systemClock, rpId: "localhost", origin: ORIGIN });
+    const cookie = `__Host-session=${database.sessionToken}`;
+
+    const household = await app.request("/api/household", { headers: { cookie } });
+    const invitations = await app.request("/api/invitations", { headers: { cookie } });
+    const preview = await app.request("/api/join/preview", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: ORIGIN },
+      body: JSON.stringify({ token: database.invitationToken }),
+    });
+
+    expect(await household.json()).toEqual({
+      members: [
+        expect.objectContaining({ name: "Alex", role: "admin", tint: 1 }),
+        {
+          id: expect.any(String),
+          name: "Sam",
+          role: "member",
+          tint: 2,
+          avatar: { kind: "emoji", emoji: "🐼" },
+        },
+      ],
+    });
+    expect(await invitations.json()).toEqual({
+      invitations: [expect.objectContaining({ label: "Camille" })],
+      full: false,
+    });
+    expect(await preview.json()).toEqual({
+      household: { name: "La maison des Martin" },
+      invitedBy: { name: "Alex" },
+      label: "Camille",
     });
   } finally {
     storage.close();

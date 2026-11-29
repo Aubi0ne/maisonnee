@@ -137,3 +137,64 @@ export async function signIn(t: TestApp, authenticator: SoftwareAuthenticator): 
   const response = await authenticator.authenticate(options);
   return t.send("/api/auth/login/verify", { method: "POST", json: { challengeId, response } });
 }
+
+/** Le foyer des Martin créé par Alex (admin) : son cookie de session et son appareil. */
+export async function signUpAdmin(t: TestApp) {
+  const authenticator = await t.newAuthenticator();
+  const res = await signUp(t, authenticator);
+  const cookie = sessionCookieOf(res);
+  if (res.status !== 201 || !cookie)
+    throw new Error(`Création du foyer impossible : ${res.status}`);
+  return { authenticator, cookie };
+}
+
+/** Crée une invitation en tant que `cookie` ; la réponse porte le jeton en clair (`token`). */
+export function createInvitation(t: TestApp, cookie: string | undefined, label?: string) {
+  return t.send("/api/invitations", {
+    method: "POST",
+    cookie,
+    json: label === undefined ? {} : { label },
+  });
+}
+
+/** Crée une invitation (admin) et rend son jeton en clair et son identifiant. */
+export async function inviteToken(t: TestApp, cookie: string, label?: string) {
+  const res = await createInvitation(t, cookie, label);
+  if (res.status !== 201) throw new Error(`Invitation impossible : ${res.status}`);
+  const body = (await res.json()) as { token: string; invitation: { id: string } };
+  return { token: body.token, id: body.invitation.id };
+}
+
+export type JoinOptions = {
+  readonly token: string;
+  readonly name: string;
+  readonly emoji?: string;
+};
+
+/** Le parcours complet pour rejoindre le foyer : options, passkey, vérification. */
+export async function joinWithPasskey(
+  t: TestApp,
+  authenticator: SoftwareAuthenticator,
+  input: JoinOptions,
+): Promise<Response> {
+  const optionsRes = await t.send("/api/join/register/options", { method: "POST", json: input });
+  if (optionsRes.status !== 200) return optionsRes;
+  const { challengeId, options } = (await optionsRes.json()) as {
+    challengeId: string;
+    options: Parameters<SoftwareAuthenticator["register"]>[0];
+  };
+  const response = await authenticator.register(options);
+  return t.send("/api/join/register/verify", {
+    method: "POST",
+    json: { challengeId, response },
+  });
+}
+
+/** Un nouveau membre qui rejoint avec `token` : son cookie de session et son appareil. */
+export async function joinAsMember(t: TestApp, input: JoinOptions) {
+  const authenticator = await t.newAuthenticator();
+  const res = await joinWithPasskey(t, authenticator, input);
+  const cookie = sessionCookieOf(res);
+  if (res.status !== 201 || !cookie) throw new Error(`Adhésion impossible : ${res.status}`);
+  return { authenticator, cookie };
+}

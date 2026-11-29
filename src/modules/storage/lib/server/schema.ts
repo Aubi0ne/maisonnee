@@ -19,9 +19,33 @@ export const members = sqliteTable(
     name: text("name").notNull(),
     role: text("role", { enum: ["admin", "member"] }).notNull(),
     tint: integer("tint").notNull(),
+    /** Emoji de la grille d'avatars ; absent, le membre est affiché par ses initiales. */
+    avatar: text("avatar"),
     createdAt: text("created_at").notNull(),
   },
   (table) => [index("members_household_idx").on(table.householdId)],
+);
+
+/** Invitations : seul le SHA-256 (hex) du jeton est stocké ; l'état se déduit des instants. */
+export const invitations = sqliteTable(
+  "invitations",
+  {
+    id: text("id").primaryKey(),
+    householdId: text("household_id")
+      .notNull()
+      .references(() => households.id),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => members.id),
+    tokenHash: text("token_hash").notNull().unique(),
+    /** « Pour qui ? », facultatif ; pré-remplit le nom de l'invité. */
+    label: text("label"),
+    createdAt: text("created_at").notNull(),
+    usedAt: text("used_at"),
+    usedBy: text("used_by").references(() => members.id),
+    revokedAt: text("revoked_at"),
+  },
+  (table) => [index("invitations_household_idx").on(table.householdId)],
 );
 
 export const passkeys = sqliteTable(
