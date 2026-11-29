@@ -2,7 +2,7 @@ import { expect, onTestFinished, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createTestApp } from "../../testing";
+import { createInvitation, createTestApp, signUpAdmin } from "../../testing";
 
 test("GET /api/health répond ok quand la base répond", async () => {
   const t = createTestApp();
@@ -82,4 +82,42 @@ test("le service worker n'est jamais mis en cache par le navigateur", async () =
 
   expect(res.status).toBe(200);
   expect(res.headers.get("cache-control")).toBe("no-cache");
+});
+
+test("GET /api/health expose frozenClock: true uniquement quand l'horloge est figée", async () => {
+  const frozen = createTestApp({ frozenClock: true });
+  const live = createTestApp({ frozenClock: false });
+
+  const frozenRes = await frozen.app.request("/api/health");
+  const liveRes = await live.app.request("/api/health");
+
+  expect(frozenRes.status).toBe(200);
+  expect(await frozenRes.json()).toEqual({ status: "ok", db: "ok", frozenClock: true });
+  expect(liveRes.status).toBe(200);
+  expect(await liveRes.json()).toEqual({ status: "ok", db: "ok" });
+});
+
+test("les routes lisent l'instant de l'horloge figée injectée", async () => {
+  const t = createTestApp({
+    now: Temporal.Instant.from("2026-11-24T17:30:00Z"),
+    frozenClock: true,
+  });
+  const { cookie } = await signUpAdmin(t);
+
+  const health = await t.app.request("/api/health");
+  const invite = await createInvitation(t, cookie, "Camille");
+  const household = await t.send("/api/household", { cookie });
+
+  expect(await health.json()).toEqual({ status: "ok", db: "ok", frozenClock: true });
+  expect(invite.status).toBe(201);
+  expect(await invite.json()).toMatchObject({
+    invitation: {
+      label: "Camille",
+      createdAt: "2026-11-24T17:30:00Z",
+      expiresAt: "2026-12-01T17:30:00Z",
+    },
+  });
+  expect(await household.json()).toEqual({
+    members: [expect.objectContaining({ name: "Alex", joinedOn: "2026-11-24" })],
+  });
 });

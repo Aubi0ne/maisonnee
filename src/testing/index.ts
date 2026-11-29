@@ -47,10 +47,13 @@ export type TestApp = {
 export function createTestApp({
   now = TEST_NOW,
   webRoot,
+  frozenClock,
 }: {
   readonly now?: Temporal.Instant;
   /** Dossier de la PWA buildée à servir hors `/api` (comme en production). */
   readonly webRoot?: string;
+  /** Expose `frozenClock: true` sur `/api/health` (ADR 0016). */
+  readonly frozenClock?: boolean | undefined;
 } = {}): TestApp {
   const dir = mkdtempSync(join(tmpdir(), "maisonnee-test-"));
   const storage = openStorage(join(dir, "test.db"));
@@ -60,7 +63,14 @@ export function createTestApp({
     storage.close();
     rmSync(dir, { recursive: true, force: true });
   });
-  const app = createApp({ storage, clock, rpId: TEST_RP_ID, origin: TEST_ORIGIN, webRoot });
+  const app = createApp({
+    storage,
+    clock,
+    rpId: TEST_RP_ID,
+    origin: TEST_ORIGIN,
+    webRoot,
+    frozenClock,
+  });
 
   return {
     app,

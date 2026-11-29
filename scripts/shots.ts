@@ -5,9 +5,10 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { screens } from "../e2e/screens";
+import { fixedClock } from "../src/modules/clock";
 import { createCleanup } from "./lib/cleanup";
 import { assertBuilt, startServer } from "./lib/server";
-import { createTempDatabase, type Instance } from "./seed";
+import { createTempDatabase, DEMO_FROZEN_NOW, type Instance } from "./seed";
 
 const shotsDir = resolve(process.env["SHOTS_DIR"] ?? "test-results/shots");
 const cleanup = createCleanup();
@@ -19,6 +20,7 @@ try {
   const duplicate = names.find((name, i) => names.indexOf(name) !== i);
   if (duplicate) throw new Error(`Écran déclaré deux fois dans e2e/screens.ts : ${duplicate}`);
 
+  const clock = fixedClock(Temporal.Instant.from(DEMO_FROZEN_NOW));
   const baseUrls: Partial<Record<Instance, string>> = {};
   const sessions: Partial<Record<Instance, string>> = {};
   const invitations: Partial<Record<Instance, string>> = {};
@@ -27,13 +29,14 @@ try {
     // `recuperation` : le lien de Sam est généré ici, sans toucher au contenu de démo de base.
     const database = await createTempDatabase({
       instance,
+      clock,
       ...(instance === "demo" ? { recoveryLinkFor: "Sam" } : {}),
     });
     cleanup.add(database.cleanup);
     if (database.sessionToken) sessions[instance] = database.sessionToken;
     if (database.invitationToken) invitations[instance] = database.invitationToken;
     if (database.recoveryToken) recoveries[instance] = database.recoveryToken;
-    const server = await startServer(database.path);
+    const server = await startServer(database.path, { frozenNow: DEMO_FROZEN_NOW });
     cleanup.add(server.stop);
     baseUrls[instance] = server.baseUrl;
   }

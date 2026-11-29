@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { systemClock } from "../../src/modules/clock";
+import { fixedClock, systemClock } from "../../src/modules/clock";
 import { openStorage } from "../../src/modules/storage/server";
 import { createApp } from "../../src/server/app";
-import { createTempDatabase } from "./index";
+import { createTempDatabase, DEMO_FROZEN_NOW } from "./index";
 
 const ORIGIN = "http://localhost:3000";
 
@@ -145,5 +145,44 @@ test("l'instance demo n'a pas de lien de récupération, sauf si la capture en d
     storage.close();
     plain.cleanup();
     asked.cleanup();
+  }
+});
+
+test("l'instance demo seedée avec DEMO_FROZEN_NOW produit des dates déterministes", async () => {
+  const clock = fixedClock(Temporal.Instant.from(DEMO_FROZEN_NOW));
+  const database = await createTempDatabase({ instance: "demo", env: {}, clock });
+  const storage = openStorage(database.path);
+  try {
+    const app = createApp({
+      storage,
+      clock,
+      rpId: "localhost",
+      origin: ORIGIN,
+      frozenClock: true,
+    });
+    const cookie = `__Host-session=${database.sessionToken}`;
+
+    const household = await app.request("/api/household", { headers: { cookie } });
+    const invitations = await app.request("/api/invitations", { headers: { cookie } });
+
+    expect(await household.json()).toEqual({
+      members: [
+        expect.objectContaining({ name: "Alex", joinedOn: "2026-11-24" }),
+        expect.objectContaining({ name: "Sam", joinedOn: "2026-11-24" }),
+      ],
+    });
+    expect(await invitations.json()).toEqual({
+      invitations: [
+        expect.objectContaining({
+          label: "Camille",
+          createdAt: "2026-11-24T17:30:00Z",
+          expiresAt: "2026-12-01T17:30:00Z",
+        }),
+      ],
+      full: false,
+    });
+  } finally {
+    storage.close();
+    database.cleanup();
   }
 });

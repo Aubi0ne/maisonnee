@@ -9,6 +9,8 @@ import { issueRecoveryLinkByName } from "../../src/modules/recovery/server";
 import { openStorage, type Storage } from "../../src/modules/storage/server";
 import { demoContent } from "./content";
 
+export { DEMO_FROZEN_NOW } from "./frozenNow";
+
 /** `demo` : migrée et seedée ; `empty` : seulement migrée. */
 export type Instance = "demo" | "empty";
 

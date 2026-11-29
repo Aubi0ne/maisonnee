@@ -48,21 +48,29 @@ function forwardUntilReady(stream: ReadableStream<Uint8Array>): Promise<void> {
   });
 }
 
+export type StartServerOptions = {
+  readonly readyTimeoutMs?: number | undefined;
+  readonly frozenNow?: string | undefined;
+};
+
 export async function startServer(
   databasePath: string,
-  { readyTimeoutMs = 15_000 }: { readyTimeoutMs?: number } = {},
+  { readyTimeoutMs = 15_000, frozenNow }: StartServerOptions = {},
 ): Promise<RunningServer> {
   const port = freePort();
   const baseUrl = `http://localhost:${port}`;
+  const env: Record<string, string | undefined> = {
+    ...process.env,
+    NODE_ENV: "production",
+    PORT: String(port),
+    DATABASE_PATH: databasePath,
+    RP_ID: "localhost",
+    ORIGIN: baseUrl,
+  };
+  if (frozenNow !== undefined) env["FROZEN_NOW"] = frozenNow;
+  else delete env["FROZEN_NOW"];
   const server = Bun.spawn(["bun", SERVER_ENTRY], {
-    env: {
-      ...process.env,
-      NODE_ENV: "production",
-      PORT: String(port),
-      DATABASE_PATH: databasePath,
-      RP_ID: "localhost",
-      ORIGIN: baseUrl,
-    },
+    env,
     stdout: "pipe",
     stderr: "inherit",
   });
