@@ -21,7 +21,7 @@ async function runRecovery(args: string[], env: Record<string, string>) {
   return { stdout: stdout.trim(), stderr: stderr.trim(), code };
 }
 
-test("affiche un lien de récupération valable pour le membre nommé, sans tenir compte de la casse", async () => {
+test("affiche un lien de récupération valable pour le membre nommé, sans distinguer la casse", async () => {
   const database = await createTempDatabase({ instance: "demo", env: {} });
   try {
     const run = await runRecovery(["sAM"], { DATABASE_PATH: database.path });

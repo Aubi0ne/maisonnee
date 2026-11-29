@@ -2,7 +2,7 @@
 # Image de prod (ADR 0010) : `docker build --platform linux/arm64 .`
 # Étape 1 : build complet (devDependencies) → dist/web (PWA, Vite) + dist/server (serveur et commande
 # de récupération bundlés par Bun, dépendances de prod incluses). Étape 2 : dist/, drizzle/ et la
-# commande opérateur, utilisateur non-root. Le seed démo n'entre même pas dans le contexte de build
+# commande opérateur, exécution non-root. Le seed démo n'entre même pas dans le contexte de build
 # (.dockerignore : seul scripts/recovery.ts y figure).
 
 FROM oven/bun:1.4 AS build

@@ -92,7 +92,7 @@ commande opérateur sur le serveur est le seul recours (ADR 0011) ; elle lit `DA
 docker exec maisonnee bun run recovery "Alex"
 ```
 
-Le nom est cherché parmi les membres actifs, sans tenir compte de la casse ; s'il est introuvable, la
+Le nom est cherché parmi les membres actifs, sans distinguer la casse ; s'il est introuvable, la
 commande échoue avec un message. En développement : `bun run recovery "Alex"`.
 
 ### À la charge de l'humain
