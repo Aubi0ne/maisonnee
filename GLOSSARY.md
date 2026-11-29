@@ -20,7 +20,8 @@ tous voient tout. _Avoid_ : propriétaire (réservé à « owner » d'une tâche
 
 **Ancien membre** (`Member` retiré) : membre retiré du foyer par un admin ; il ne peut plus se
 connecter mais son nom reste visible dans l'historique. S'il revient par une nouvelle invitation, il
-devient un nouveau membre. _Avoid_ : membre supprimé, désactivé.
+devient un nouveau membre. Ses tâches et étapes passent à l'admin qui le retire. _Avoid_ : membre
+supprimé, désactivé.
 
 **Teinte** (`tint`) : couleur propre à un membre dans son foyer, qui l'identifie partout (avatar,
 pastilles, agenda, jauges). _Avoid_ : couleur (trop générique), thème.
@@ -39,29 +40,67 @@ de se connecter. _Avoid_ : mot de passe, identifiant, compte.
 
 **Tâche** (`Task`) : unité de travail owned, récurrente ou ponctuelle. _Avoid_ : todo, item, corvée.
 
-**Routine** (`Task` de `kind: recurring`) : tâche qui revient selon un rythme et/ou un délai max.
+**Routine** (`Task` de `kind: recurring`) : tâche qui revient selon un rythme et/ou un délai max
+(au moins l'un des deux).
 
-**Ponctuelle** (`Task` de `kind: once`) : tâche unique, avec échéance optionnelle.
+**Ponctuelle** (`Task` de `kind: once`) : tâche unique, avec échéance optionnelle ; une fois validée,
+elle est **terminée** et sort des vues actives.
+
+**Échéance** (`dueDate`) : jour calendaire à partir duquel une ponctuelle est due. _Avoid_ :
+deadline, date limite.
 
 **Owner** (`ownerId`) : le membre qui pense + déclenche + fait la tâche. _Avoid_ : assigné, responsable.
 
-**Rythme** (`Schedule`) : jours de semaine fixes ou « tous les N jours ». _Avoid_ : récurrence, fréquence.
+**Rythme** (`Schedule`) : jours de semaine fixes, ou « tous les N jours » (1 à 365) à partir d'une
+**date de départ** (ancré sur le calendrier, pas sur la dernière validation). _Avoid_ : récurrence,
+fréquence.
 
-**Délai max** (`maxDelayDays`) : garde-fou qui rend une routine due N jours après sa dernière validation.
+**Jour prévu** (`occurrence`) : jour calendaire où le rythme fait revenir une routine. Il est
+**couvert** par une validation ; une validation faite alors que la routine n'est pas due couvre le
+prochain jour prévu. _Avoid_ : occurrence (en UI), créneau.
 
-**Due** (`isDue`) : une tâche est due quand elle doit être faite aujourd'hui (cf. spec §4.1).
-**En retard** : due depuis un jour précédent, ou étape dont le délai est écoulé.
+**Date d'effet** (`scheduleEffectiveFrom`) : jour à partir duquel le rythme actuel compte (création
+ou dernière modification du rythme) ; les jours prévus antérieurs sont ignorés.
+
+**Délai max** (`maxDelayDays`) : garde-fou glissant (1 à 365 j) qui rend une routine due N jours
+après sa dernière validation, quel que soit le rythme.
+
+**Due** (`isDue`) : une tâche est due quand elle doit être faite aujourd'hui : un jour prévu non
+couvert est passé ou atteint, le délai max est atteint (ou dès la création pour une routine sans
+rythme), ou l'échéance est arrivée. Elle le reste jusqu'à validation.
+
+**En retard** (tâche) : due depuis un jour antérieur à aujourd'hui. **Étape en retard** : la
+précédente est faite et son délai est écoulé ; une étape en retard ne met pas la routine en retard.
+Reste en retard jusqu'à validation. _Avoid_ : oubliée, en souffrance.
+
+**Raison** (`Reason`) : phrase courte qui dit pourquoi une tâche est là aujourd'hui (« 3 j sans · max 3 j »).
 
 **Déclenchement** (`trigger: auto | manual`) : 🤖 l'app y pense (rappels auto) ou 🧠 quelqu'un doit y
 penser (charge mentale). _Avoid_ : mode, type.
 
-**Étape** (`Step`) : sous-tâche ordonnée d'une routine séquentielle, avec owner et délai après la précédente.
+**Étape** (`Step`) : sous-tâche ordonnée d'une routine séquentielle (2 à 10 étapes), avec owner et
+délai après la précédente (« dans la foulée » = délai nul, jamais en retard).
 
-**Cycle** (`Cycle`) : une occurrence d'une routine séquentielle, de la 1re étape à la validation.
+**Étape en cours** : première étape non cochée du cycle ; la routine apparaît chez son owner.
+
+**Cycle** (`Cycle`) : déroulé des étapes d'une routine séquentielle, de la 1re étape cochée à la
+validation par la dernière. **Remis à zéro** quand on ajoute, retire ou réordonne des étapes. _Avoid_ :
+occurrence (c'est le jour prévu), tour.
 
 **Valider** (`complete`) : marquer une tâche ou une étape comme faite. _Avoid_ : cocher (geste), terminer.
 
-**Coup de main** : validation faite par un autre membre que l'owner ; tracée, n'en change pas l'owner.
+**Validation** (`Completion`) : trace immuable d'une tâche faite (qui, quand). L'état d'une tâche s'en déduit.
+
+**Annuler** (`cancel`) : rendre une validation du jour sans effet (elle reste dans l'activité, barrée) ;
+l'état redevient exactement celui d'avant. _Avoid_ : supprimer, défaire.
+
+**Décocher** (`uncheck`) : retirer une étape cochée du cycle en cours, et les suivantes avec elle.
+
+**Coup de main** : validation faite par un autre membre que l'owner (de la tâche ou de l'étape) ;
+tracée, n'en change pas l'owner.
+
+**Tâche supprimée** : tâche retirée des vues mais conservée avec son activité ; restaurable par
+« Annuler » juste après. _Avoid_ : archivée.
 
 **Inbox** (`Inbox`) : ponctuelles sans owner, en libre-service ; « Je prends » = devenir owner.
 

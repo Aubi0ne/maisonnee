@@ -48,10 +48,11 @@ demandes manuelles déclarées.
 ## 4. Règles métier (V1)
 
 ### 4.1 Échéance d'une routine
-Une routine est **due** si :
-1. jamais faite ; ou
+Une routine définit au moins un **rythme** ou un **délai max** (ou les deux). Elle est **due** si :
+1. sans rythme (délai max seul) et jamais faite ; ou
 2. le délai max est écoulé depuis la dernière validation ; ou
-3. aujourd'hui est un jour du rythme et la dernière validation date d'un jour précédent.
+3. un jour prévu du rythme (à partir de sa date d'effet) est atteint ou passé sans être couvert par
+   une validation (une validation anticipée couvre le prochain jour prévu).
 
 Les « jours » sont ceux du **fuseau du foyer** (défaut `Europe/Paris`), jamais ceux du serveur.
 Une ponctuelle est due à partir de son échéance (jour inclus) ; sans échéance, elle n'est jamais en retard.
@@ -59,18 +60,22 @@ Une ponctuelle est due à partir de son échéance (jour inclus) ; sans échéan
 ### 4.2 Validation et annulation
 - Valider = marquer fait par un membre (pas forcément l'owner : le « coup de main ponctuel » est
   tracé). L'activité retient qui et quand.
-- **Annuler** une validation restaure l'état exact d'avant (y compris la validation précédente du jour).
-  L'historique d'activité est conservé (l'annulation est elle-même une entrée).
+- **Annuler** une validation du jour (dans le fuseau du foyer ; les jours passés sont immuables)
+  restaure l'état exact d'avant (y compris la validation précédente du jour). L'historique d'activité
+  est conservé (l'annulation est elle-même une entrée, affichée barrée).
 - Une ponctuelle validée sort des vues actives (consultable dans l'historique).
 
 ### 4.3 Routines séquentielles
-- Étapes ordonnées (max 10), chacune : libellé (≤ 80), owner, délai après la précédente (0 à 7 j, défaut 60 min).
+- Étapes ordonnées (2 à 10 ; une routine sans étapes reste simple), chacune : libellé (1–80), owner,
+  délai après la précédente (0 à 7 j, défaut 60 min ; 0 = « dans la foulée », jamais en retard).
 - Cocher une étape coche aussi les précédentes oubliées. La dernière étape valide la routine.
-- Décocher une étape décoche les suivantes et annule la validation de la routine si elle en découlait.
-- Étape **en retard** : précédente faite + délai écoulé → badge ⏰ ; si la routine est 🤖, **un seul**
-  push à l'owner de l'étape (pas d'escalade).
-- La routine apparaît dans « Aujourd'hui » chez son owner **et** chez l'owner de l'étape en cours.
-- Modifier les étapes remet le cycle à zéro.
+- Décocher une étape décoche les suivantes et annule la validation de la routine si elle en découlait
+  (pour une validation du jour).
+- Étape **en retard** : précédente faite + délai écoulé → badge ⏰ ; une étape en retard ne bascule pas
+  la routine dans « En retard ». Si la routine est 🤖, **un seul** push à l'owner de l'étape (pas d'escalade).
+- Pendant un cycle en cours, la routine apparaît dans « Aujourd'hui » (filtre « Moi ») uniquement chez
+  l'owner de l'étape en cours (elle reste visible de tous dans le filtre « Foyer »).
+- Modifier les étapes (ajout, retrait, réordonnancement) remet le cycle à zéro.
 - Modèle « lessive » proposé à la création : Corbeille → machine (0) / Étendre (+2 h) / Ranger (+1 j).
 
 ### 4.4 Rappels (nudges)
