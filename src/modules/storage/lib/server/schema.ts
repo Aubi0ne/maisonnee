@@ -118,7 +118,9 @@ export const sessions = sqliteTable(
 /** Challenges WebAuthn : usage unique, expiration courte. */
 export const challenges = sqliteTable("challenges", {
   id: text("id").primaryKey(),
-  kind: text("kind", { enum: ["registration", "add_passkey", "authentication"] }).notNull(),
+  kind: text("kind", {
+    enum: ["registration", "recovery", "add_passkey", "authentication"],
+  }).notNull(),
   challenge: text("challenge").notNull(),
   /** Données validées au début de la cérémonie (JSON), reprises à sa vérification. */
   payload: text("payload"),

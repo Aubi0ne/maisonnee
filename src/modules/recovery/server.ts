@@ -108,7 +108,8 @@ const STATUS = {
   recovery_used: 410,
 } as const satisfies Record<RecoveryFailure, 404 | 410>;
 
-type PendingRecovery = { token: string; memberId: string };
+/** Ce que le challenge garde : le hash du jeton, jamais le jeton en clair. */
+type PendingRecovery = { tokenHash: string };
 
 /** Routes de récupération, montées sous `/api` par `src/server/app.ts`. */
 export function recoveryRoutes(deps: AuthDeps) {
@@ -144,11 +145,12 @@ export function recoveryRoutes(deps: AuthDeps) {
       if (!previewed.ok) {
         return c.json({ error: previewed.reason } as const, STATUS[previewed.reason]);
       }
-      const pending: PendingRecovery = { token, memberId: previewed.memberId };
+      const pending: PendingRecovery = { tokenHash: sha256Hex(token) };
       const { challengeId, options } = await beginRegistration(deps, {
         memberId: previewed.memberId,
         userName: previewed.preview.member.name,
         payload: pending,
+        kind: "recovery",
       });
       return c.json({ challengeId, options }, 200);
     })
@@ -159,12 +161,13 @@ export function recoveryRoutes(deps: AuthDeps) {
         challengeId,
         response,
         userAgent: c.req.header("user-agent"),
+        kind: "recovery",
       });
       if (!finished.ok) return c.json({ error: finished.reason } as const, 400);
       const pending = finished.payload as PendingRecovery;
 
       const consumed = storage.consumeRecoveryLink({
-        tokenHash: sha256Hex(pending.token),
+        tokenHash: pending.tokenHash,
         passkey: finished.passkey,
         now: clock(),
       });

@@ -24,11 +24,13 @@ try {
 }
 if (!existsSync(config.databasePath)) fail(`Base introuvable : ${config.databasePath}`);
 
+// `fail` quitte le processus : elle n'est appelée qu'une fois la base refermée.
 const storage = openStorage(config.databasePath);
+let issued;
 try {
-  const issued = issueRecoveryLinkByName(storage, systemClock, name);
-  if (!issued.ok) fail(`Aucun membre actif nommé « ${name} » dans ce foyer.`);
-  console.log(`${config.origin}/recuperation#${issued.token}`);
+  issued = issueRecoveryLinkByName(storage, systemClock, name);
 } finally {
   storage.close();
 }
+if (!issued.ok) fail(`Aucun membre actif nommé « ${name} » dans ce foyer.`);
+console.log(`${config.origin}/recuperation#${issued.token}`);

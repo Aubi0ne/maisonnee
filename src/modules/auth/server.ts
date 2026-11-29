@@ -252,7 +252,13 @@ function memberChangeFailure(c: Context, reason: "not_found" | "forbidden" | "la
  */
 export async function beginRegistration(
   { storage, clock, rpId }: AuthDeps,
-  input: { readonly memberId: string; readonly userName: string; readonly payload: unknown },
+  input: {
+    readonly memberId: string;
+    readonly userName: string;
+    readonly payload: unknown;
+    /** La cérémonie : `finishRegistration` ne consomme que le challenge de la même. */
+    readonly kind?: "registration" | "recovery";
+  },
 ) {
   const options = await generateRegistrationOptions({
     rpName: RP_NAME,
@@ -266,7 +272,7 @@ export async function beginRegistration(
   const now = clock();
   storage.saveChallenge({
     id: challengeId,
-    kind: "registration",
+    kind: input.kind ?? "registration",
     challenge: options.challenge,
     payload: JSON.stringify(input.payload),
     expiresAt: challengeExpiresAt(now),
@@ -285,12 +291,13 @@ export async function finishRegistration(
     readonly challengeId: string;
     readonly response: RegistrationResponseJSON;
     readonly userAgent: string | undefined;
+    readonly kind?: "registration" | "recovery";
   },
 ): Promise<
   | { readonly ok: true; readonly payload: unknown; readonly passkey: NewPasskey }
   | { readonly ok: false; readonly reason: "challenge_invalid" | "registration_failed" }
 > {
-  const stored = storage.consumeChallenge(input.challengeId, "registration", clock());
+  const stored = storage.consumeChallenge(input.challengeId, input.kind ?? "registration", clock());
   if (!stored?.payload) return { ok: false, reason: "challenge_invalid" };
   const verification = await verifyRegistrationResponse({
     response: input.response,

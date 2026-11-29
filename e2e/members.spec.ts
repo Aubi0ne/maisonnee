@@ -123,3 +123,25 @@ test("récupérer l'accès d'un membre avec un lien, une seule fois", async ({
     .click();
   await expect(memberSheet(page)).toBeHidden();
 });
+
+test("un membre retiré qui change d'onglet est renvoyé vers /bienvenue", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const kim = await joinAsNewMember(page, browser, baseURL, "Kim");
+
+  await openMember(page, "Kim");
+  await memberSheet(page)
+    .getByRole("button", { name: fr.member.remove("Kim") })
+    .click();
+  await page
+    .getByRole("alertdialog", { name: fr.member.removeTitle("Kim") })
+    .getByRole("button", { name: fr.member.remove("Kim") })
+    .click();
+  await expect(memberSheet(page)).toBeHidden();
+
+  // Aucune requête de données sur cet onglet : seul `GET /api/me` (l'avatar) part, et reçoit 401.
+  await kim.getByRole("link", { name: fr.tabs.tasks }).click();
+  await expect(kim).toHaveURL((url) => url.pathname === "/bienvenue");
+});

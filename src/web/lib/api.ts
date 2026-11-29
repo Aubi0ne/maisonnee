@@ -4,17 +4,16 @@ import type { AppType } from "../../server/app";
 let sessionLost: (() => void) | undefined;
 
 /**
- * Appelée quand le serveur répond 401 hors connexion : la session n'existe plus (le membre a été
- * retiré, ou sa session a expiré). Une seule fonction, posée au démarrage par `main.tsx`.
+ * Appelée quand le serveur répond 401 hors connexion, `GET /api/me` compris. À elle de savoir si
+ * une session était active (le membre a été retiré, ou sa session a expiré) ou si l'appareil n'en
+ * avait pas. Une seule fonction, posée au démarrage par `main.tsx`.
  */
 export function onSessionLost(handler: () => void): void {
   sessionLost = handler;
 }
 
-/** `GET /api/me` répond 401 « pas de session » en temps normal, et la connexion elle-même aussi. */
-function isSessionProbe(url: URL, method: string): boolean {
-  return (url.pathname === "/api/me" && method === "GET") || url.pathname.startsWith("/api/auth/");
-}
+/** Les 401 de la connexion (passkey inconnue…) ne disent rien d'une session perdue. */
+const isSignIn = (url: URL): boolean => url.pathname.startsWith("/api/auth/");
 
 async function fetchWatchingSession(
   input: RequestInfo | URL,
@@ -26,7 +25,7 @@ async function fetchWatchingSession(
       typeof input === "string" || input instanceof URL ? input : input.url,
       window.location.origin,
     );
-    if (!isSessionProbe(url, init?.method ?? "GET")) sessionLost?.();
+    if (!isSignIn(url)) sessionLost?.();
   }
   return response;
 }

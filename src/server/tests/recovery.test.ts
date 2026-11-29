@@ -202,3 +202,66 @@ test("retirer un membre révoque son lien de récupération", async () => {
   expect((await preview(t, token)).status).toBe(404);
   expect((await recover(t, await t.newAuthenticator(), token)).status).toBe(404);
 });
+
+type Begun = {
+  challengeId: string;
+  options: Parameters<SoftwareAuthenticator["register"]>[0];
+};
+
+async function begin(t: TestApp, path: string, json: unknown) {
+  const res = await t.send(path, { method: "POST", json });
+  expect(res.status).toBe(200);
+  return (await res.json()) as Begun;
+}
+
+test("le challenge d'une autre cérémonie d'enregistrement ne sert pas à récupérer : 400 challenge_invalid", async () => {
+  const t = createTestApp();
+  const alex = await signUpAdmin(t);
+  const sam = addMember(t, await idOf(t, alex.cookie), { name: "Sam", tint: 2 });
+  const token = await recoveryToken(t, alex.cookie, sam.memberId);
+  const invitation = (await (
+    await t.send("/api/invitations", { method: "POST", cookie: alex.cookie, json: {} })
+  ).json()) as { token: string };
+  const device = await t.newAuthenticator();
+  const joining = await begin(t, "/api/join/register/options", {
+    token: invitation.token,
+    name: "Léa",
+  });
+
+  const res = await t.send("/api/recovery/register/verify", {
+    method: "POST",
+    json: { challengeId: joining.challengeId, response: await device.register(joining.options) },
+  });
+
+  expect(res.status).toBe(400);
+  expect(await res.json()).toEqual({ error: "challenge_invalid" });
+  expect((await preview(t, token)).status).toBe(200);
+});
+
+test("le challenge d'une récupération ne sert ni à rejoindre ni à créer un foyer : 400, sans erreur serveur", async () => {
+  const { t, alex, sam } = await householdWithSam();
+  const token = await recoveryToken(t, alex.cookie, sam.memberId);
+  const device = await t.newAuthenticator();
+  const recovering = await begin(t, "/api/recovery/register/options", { token });
+  const response = await device.register(recovering.options);
+
+  for (const path of ["/api/join/register/verify", "/api/household/register/verify"]) {
+    const res = await t.send(path, {
+      method: "POST",
+      json: { challengeId: recovering.challengeId, response },
+    });
+    expect(res.status).toBe(400);
+  }
+  expect((await recover(t, device, token)).status).toBe(201);
+});
+
+test("le challenge de récupération ne garde pas le jeton en clair", async () => {
+  const { t, alex, sam } = await householdWithSam();
+  const token = await recoveryToken(t, alex.cookie, sam.memberId);
+
+  const { challengeId } = await begin(t, "/api/recovery/register/options", { token });
+
+  const stored = t.storage.consumeChallenge(challengeId, "recovery", t.clock());
+  expect(stored?.payload).toBeDefined();
+  expect(stored?.payload).not.toContain(token);
+});
