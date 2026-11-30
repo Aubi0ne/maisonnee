@@ -5,16 +5,19 @@ import {
   boolean,
   constantFrom,
   integer,
+  option,
   property,
   record,
   uniqueArray,
 } from "fast-check";
 import {
   canCancelCompletion,
+  coverageBeforeDay,
   formatDayLabel,
   localDay,
   summarizeToday,
   taskState,
+  taskStateFromWindow,
   validateTaskRule,
   validateWeights,
   type Completion,
@@ -283,6 +286,16 @@ test("on n'annule que les validations du jour courant, dans le fuseau du foyer",
       "Europe/Paris",
     ),
   ).toBe(true);
+  expect(
+    canCancelCompletion(
+      completion(today.subtract({ days: 1 }), 9, {
+        cancelledAt: at(today.subtract({ days: 1 }), 10),
+        cancelledByMemberId: "alex",
+      }),
+      now,
+      "Europe/Paris",
+    ),
+  ).toBe(false);
 });
 
 test("le résumé dénombre les tâches distinctes validées aujourd'hui et les restantes dues", () => {
@@ -416,6 +429,12 @@ test("la règle minimale d'une routine et les bornes des champs sont vérifiées
   expect(validateTaskRule({ ...base, schedule: { kind: "weekdays", weekdays: [] } })).toBe(
     "schedule_empty",
   );
+  expect(
+    validateTaskRule({ ...base, schedule: { kind: "weekdays", weekdays: [0 as Weekday] } }),
+  ).toBe("invalid_weekdays");
+  expect(
+    validateTaskRule({ ...base, schedule: { kind: "weekdays", weekdays: [8 as Weekday] } }),
+  ).toBe("invalid_weekdays");
   expect(validateTaskRule({ ...base, schedule: { kind: "interval", days: 0 } })).toBe(
     "invalid_interval",
   );
@@ -494,5 +513,169 @@ test("quelle que soit la liste, la bannière vaut X faites sur X + les restantes
       });
     }),
     { numRuns: 100 },
+  );
+});
+
+test("une validation anticipée faite la veille couvre toujours le jour prévu, même via la fenêtre API", () => {
+  const effectiveFrom = Temporal.PlainDate.from("2026-11-01");
+  const task = routine({
+    schedule: { kind: "weekdays", weekdays: [3] },
+    startDate: effectiveFrom,
+    scheduleEffectiveFrom: effectiveFrom,
+  });
+  const wednesdayPrev = Temporal.PlainDate.from("2026-11-18");
+  const tuesdayEarly = Temporal.PlainDate.from("2026-11-24");
+  const wednesday = Temporal.PlainDate.from("2026-11-25");
+  const all = [
+    completion(wednesdayPrev, 10, { id: "c1" }),
+    completion(tuesdayEarly, 18, { id: "c2" }),
+  ];
+
+  const full = taskState(task, all, at(wednesday, 18), "Europe/Paris", NAMES);
+  const windowed = taskStateFromWindow(
+    task,
+    {
+      lastCompletion: all[1],
+      todayCompletions: [],
+      priorCoveredThrough: coverageBeforeDay(task, all, wednesday, "Europe/Paris"),
+    },
+    wednesday,
+    "Europe/Paris",
+    NAMES,
+  );
+
+  expect(full.isDue).toBe(false);
+  expect(full.section).toBe("hidden");
+  expect(windowed).toEqual(full);
+});
+
+test("une routine en retard qui tombe aussi aujourd'hui affiche le jour manqué, jamais « Prévue aujourd’hui »", () => {
+  const start = Temporal.PlainDate.from("2026-11-01");
+  const tuesday = Temporal.PlainDate.from("2026-11-24");
+  const prevTuesday = Temporal.PlainDate.from("2026-11-17");
+
+  const monTue = routine({
+    schedule: { kind: "weekdays", weekdays: [1, 2] },
+    startDate: start,
+    scheduleEffectiveFrom: start,
+  });
+  const monTueState = stateOn(monTue, [completion(prevTuesday, 9)], tuesday);
+  expect(monTueState.section).toBe("late");
+  expect(monTueState.reason).toBe("Prévue lundi");
+
+  const daily = routine({
+    schedule: { kind: "weekdays", weekdays: [1, 2, 3, 4, 5, 6, 7] },
+    startDate: start,
+    scheduleEffectiveFrom: start,
+  });
+  const dailyState = stateOn(
+    daily,
+    [completion(Temporal.PlainDate.from("2026-11-22"), 9)],
+    tuesday,
+  );
+  expect(dailyState.section).toBe("late");
+  expect(dailyState.reason).toBe("Prévue lundi");
+});
+
+const taskConfigArb = record({
+  kind: constantFrom("weekdays" as const, "interval" as const, "delay" as const, "once" as const),
+  startOffset: integer({ min: 0, max: 30 }),
+  effectiveOffset: integer({ min: 0, max: 10 }),
+  todayOffset: integer({ min: 0, max: 50 }),
+  weekdays: weekdaysArb,
+  intervalDays: integer({ min: 1, max: 14 }),
+  maxDelayDays: option(integer({ min: 1, max: 14 }), { nil: undefined }),
+  dueDelta: option(integer({ min: -5, max: 5 }), { nil: undefined }),
+  timeZone: constantFrom("Europe/Paris", "America/New_York", "UTC"),
+});
+
+function buildRandomTask(config: {
+  readonly kind: "weekdays" | "interval" | "delay" | "once";
+  readonly startOffset: number;
+  readonly effectiveOffset: number;
+  readonly todayOffset: number;
+  readonly weekdays: readonly Weekday[];
+  readonly intervalDays: number;
+  readonly maxDelayDays: number | undefined;
+  readonly dueDelta: number | undefined;
+}) {
+  const startDate = DAY.add({ days: config.startOffset });
+  const today = DAY.add({ days: config.todayOffset });
+  const base = {
+    startDate,
+    scheduleEffectiveFrom: startDate.add({ days: config.effectiveOffset }),
+  };
+  if (config.kind === "once") {
+    return {
+      today,
+      task: once({
+        ...base,
+        dueDate: config.dueDelta === undefined ? undefined : today.add({ days: config.dueDelta }),
+      }),
+    };
+  }
+  const schedule: Schedule | undefined =
+    config.kind === "weekdays"
+      ? { kind: "weekdays", weekdays: config.weekdays }
+      : config.kind === "interval"
+        ? { kind: "interval", days: config.intervalDays }
+        : undefined;
+  return {
+    today,
+    task: routine({
+      ...base,
+      schedule,
+      maxDelayDays: config.kind === "delay" ? (config.maxDelayDays ?? 3) : config.maxDelayDays,
+    }),
+  };
+}
+
+test("la fenêtre dérivée (lastCompletion + todayCompletions + priorCoveredThrough) donne exactement le même état que l'historique complet", () => {
+  const entryArb = record({
+    dayRatio: integer({ min: 0, max: 50 }),
+    hour: integer({ min: 0, max: 23 }),
+    minute: integer({ min: 0, max: 59 }),
+    cancelled: boolean(),
+    isHelp: boolean(),
+  });
+  assert(
+    property(taskConfigArb, array(entryArb, { maxLength: 15 }), (config, entries) => {
+      const { task, today } = buildRandomTask(config);
+      const completions = entries.map((entry, index) => {
+        const day = DAY.add({ days: Math.min(entry.dayRatio, config.todayOffset) });
+        const instant = at(day, entry.hour, entry.minute, config.timeZone);
+        return completion(day, entry.hour, {
+          id: `c-${index}`,
+          completedAt: instant,
+          completedByMemberId: entry.isHelp ? "sam" : "alex",
+          isHelp: entry.isHelp,
+          ...(entry.cancelled ? { cancelledAt: instant, cancelledByMemberId: "alex" } : {}),
+        });
+      });
+      const active = completions
+        .filter((item) => item.cancelledAt === undefined)
+        .toSorted(
+          (a, b) =>
+            Temporal.Instant.compare(a.completedAt, b.completedAt) || a.id.localeCompare(b.id),
+        );
+      const todayCompletions = completions.filter((item) =>
+        localDay(item.completedAt, config.timeZone).equals(today),
+      );
+      const now = at(today, 23, 59, config.timeZone);
+      const full = taskState(task, completions, now, config.timeZone, NAMES);
+      const windowed = taskStateFromWindow(
+        task,
+        {
+          lastCompletion: active.at(-1),
+          todayCompletions,
+          priorCoveredThrough: coverageBeforeDay(task, completions, today, config.timeZone),
+        },
+        today,
+        config.timeZone,
+        NAMES,
+      );
+      expect(windowed).toEqual(full);
+    }),
+    { numRuns: 150 },
   );
 });

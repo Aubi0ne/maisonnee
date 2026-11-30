@@ -18,17 +18,20 @@ test("Aujourd'hui affiche la date du foyer et bascule entre Moi et Foyer", async
 
   await expect(page.getByRole("heading", { level: 1, name: fr.today.title })).toBeVisible();
   await expect(page.getByText("Mardi 24 novembre")).toBeVisible();
-  // Moi par défaut : les tâches d'Alex, pas celle de Sam.
+  // Moi par défaut : les tâches d'Alex, pas celle de Sam, et pas d'avatar d'owner sur les lignes.
   await expect(page.getByText("Lancer le Roomba")).toBeVisible();
   await expect(page.getByText("Réparer le vélo")).toHaveCount(0);
+  await expect(page.getByRole("img", { name: "Sam" })).toHaveCount(0);
 
   await scope(page, fr.tabs.household).click();
   await expect(page.getByText("Réparer le vélo")).toBeVisible();
+  await expect(page.getByRole("img", { name: "Sam" })).toHaveCount(1);
   // Une ponctuelle terminée hier ne traîne pas dans Aujourd'hui.
   await expect(page.getByText("Récupérer le colis")).toHaveCount(0);
 
   await scope(page, "Moi").click();
   await expect(page.getByText("Réparer le vélo")).toHaveCount(0);
+  await expect(page.getByRole("img", { name: "Sam" })).toHaveCount(0);
 });
 
 test("valider une tâche puis « Annuler » dans le toast restaure l'état exact", async ({ page }) => {
@@ -82,4 +85,40 @@ test("« Fait aujourd'hui » est dépliée par défaut et se replie au tap sur l
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(dishes).toBeVisible();
+});
+
+async function swipeRight(
+  page: Page,
+  box: { x: number; y: number; width: number; height: number },
+  distance: number,
+) {
+  const startX = box.x + 48;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(startX, y);
+  await page.mouse.down();
+  await page.mouse.move(startX + distance, y, { steps: 10 });
+  await page.mouse.up();
+}
+
+test("un glissement vers la droite valide au-delà du seuil et ignore un swipe court", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const roomba = complete(page, "Lancer le Roomba");
+  await expect(roomba).toBeVisible();
+  const box = await roomba.boundingBox();
+  if (!box) throw new Error("ligne Lancer le Roomba sans boîte");
+
+  // Un glissement court (< 64 px) n'est pas une validation.
+  await swipeRight(page, box, 24);
+  await expect(roomba).toBeVisible();
+  await expect(cancel(page, "Lancer le Roomba")).toHaveCount(0);
+
+  // Un glissement franc (≥ 64 px) valide et ouvre le toast « Annuler ».
+  await swipeRight(page, box, 84);
+  await expect(cancel(page, "Lancer le Roomba")).toBeVisible();
+
+  const toast = page.getByRole("status", { name: fr.toast.region });
+  await toast.getByRole("button", { name: fr.common.undo }).click();
+  await expect(roomba).toBeVisible();
 });

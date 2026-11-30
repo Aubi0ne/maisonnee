@@ -6,6 +6,10 @@ import { ICON_STROKE_WIDTH } from "./icon";
 type ListSectionProps = {
   /** En-tête Footnote en majuscules, au-dessus de l'encart. */
   title?: string;
+  /** « late » teinte le titre en corail calme (`--late`), jamais en rouge vif. */
+  tone?: "default" | "late" | undefined;
+  /** Compteur discret affiché à droite du titre (chiffres tabulaires). */
+  count?: number | undefined;
   /** Pied optionnel sous l'encart. */
   footer?: ReactNode;
   /** Rendent l'en-tête repliable : bouton qui ouvre ou ferme l'encart. */
@@ -17,9 +21,78 @@ type ListSectionProps = {
   className?: string;
 };
 
+type SectionHeadingProps = {
+  titleId: string;
+  listId: string;
+  title: string;
+  tone: "default" | "late";
+  count: number | undefined;
+  onTitleClick: (() => void) | undefined;
+  expanded: boolean;
+};
+
+function SectionHeading({
+  titleId,
+  listId,
+  title,
+  tone,
+  count,
+  onTitleClick,
+  expanded,
+}: SectionHeadingProps) {
+  const toneClass = tone === "late" ? "text-late" : "text-label-2";
+  if (onTitleClick) {
+    return (
+      <h2 id={titleId} className={cn("px-4", toneClass)}>
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={listId}
+          aria-label={title}
+          onClick={onTitleClick}
+          className="-mt-4.5 flex min-h-11 w-full items-center gap-1.5 pt-4.5 pb-2 text-left text-footnote font-medium tracking-[0.02em] uppercase"
+        >
+          <span>{title}</span>
+          <ChevronDown
+            aria-hidden="true"
+            strokeWidth={ICON_STROKE_WIDTH}
+            className={cn(
+              "size-4 shrink-0 transition-transform duration-(--dur-fast) motion-reduce:transition-none",
+              expanded ? "rotate-0" : "-rotate-90",
+            )}
+          />
+          {count !== undefined ? (
+            <span aria-hidden="true" className="ml-auto text-label-2 tabular-nums">
+              {count}
+            </span>
+          ) : null}
+        </button>
+      </h2>
+    );
+  }
+  return (
+    <h2
+      id={titleId}
+      className={cn(
+        "flex items-baseline justify-between gap-2 px-4 pb-2 text-footnote font-medium tracking-[0.02em] uppercase",
+        toneClass,
+      )}
+    >
+      <span>{title}</span>
+      {count !== undefined ? (
+        <span aria-hidden="true" className="text-label-2 tabular-nums">
+          {count}
+        </span>
+      ) : null}
+    </h2>
+  );
+}
+
 /** Liste groupée en encart (style iOS) : en-tête, lignes séparées par une hairline, pied. */
 export function ListSection({
   title,
+  tone = "default",
+  count,
   footer,
   onTitleClick,
   expanded = true,
@@ -31,32 +104,15 @@ export function ListSection({
   return (
     <section aria-labelledby={title ? titleId : undefined} className={className}>
       {title ? (
-        <h2
-          id={titleId}
-          className="px-4 pb-2 text-footnote font-medium tracking-[0.02em] text-label-2 uppercase"
-        >
-          {onTitleClick ? (
-            <button
-              type="button"
-              aria-expanded={expanded}
-              aria-controls={listId}
-              onClick={onTitleClick}
-              className="flex min-h-11 w-full items-center gap-1.5 text-left"
-            >
-              <span>{title}</span>
-              <ChevronDown
-                aria-hidden="true"
-                strokeWidth={ICON_STROKE_WIDTH}
-                className={cn(
-                  "size-4 transition-transform duration-(--dur-fast) motion-reduce:transition-none",
-                  expanded ? "rotate-0" : "-rotate-90",
-                )}
-              />
-            </button>
-          ) : (
-            title
-          )}
-        </h2>
+        <SectionHeading
+          titleId={titleId}
+          listId={listId}
+          title={title}
+          tone={tone}
+          count={count}
+          onTitleClick={onTitleClick}
+          expanded={expanded}
+        />
       ) : null}
       <ul
         id={listId}

@@ -128,8 +128,12 @@ const timeLabel = (instant: Temporal.Instant, timeZone: string): string => {
 const intervalIsValid = (days: number): boolean =>
   Number.isInteger(days) && days >= 1 && days <= MAX_INTERVAL_DAYS;
 
+const weekdayIsValid = (day: number): boolean => Number.isInteger(day) && day >= 1 && day <= 7;
+
 const scheduleHasDays = (schedule: Schedule): boolean =>
-  schedule.kind === "weekdays" ? schedule.weekdays.length > 0 : intervalIsValid(schedule.days);
+  schedule.kind === "weekdays"
+    ? schedule.weekdays.length > 0 && schedule.weekdays.every(weekdayIsValid)
+    : intervalIsValid(schedule.days);
 
 /** La première occurrence du rythme à partir de `from` (inclus), filtrée par la date d'effet. */
 export function plannedDayOnOrAfter(
@@ -196,17 +200,17 @@ export type TaskRuleFailure =
   | "routine_rule_on_once"
   | "due_date_on_routine"
   | "schedule_empty"
+  | "invalid_weekdays"
   | "invalid_interval"
   | "invalid_max_delay";
 
 function scheduleIssue(schedule: Schedule | undefined): TaskRuleFailure | undefined {
-  if (schedule?.kind === "weekdays" && schedule.weekdays.length === 0) {
-    return "schedule_empty";
+  if (!schedule) return undefined;
+  if (schedule.kind === "weekdays") {
+    if (schedule.weekdays.length === 0) return "schedule_empty";
+    return schedule.weekdays.every(weekdayIsValid) ? undefined : "invalid_weekdays";
   }
-  if (schedule?.kind === "interval" && !intervalIsValid(schedule.days)) {
-    return "invalid_interval";
-  }
-  return undefined;
+  return intervalIsValid(schedule.days) ? undefined : "invalid_interval";
 }
 
 function maxDelayIssue(maxDelay: number | undefined): TaskRuleFailure | undefined {
@@ -271,22 +275,22 @@ const sectionOf = (
   return "hidden";
 };
 
-const latestActive = (completions: readonly Completion[]): Completion | undefined =>
+const sortCompletions = (completions: readonly Completion[]): readonly Completion[] =>
   completions
     .filter((entry) => entry.cancelledAt === undefined)
     .toSorted(
       (a, b) => Temporal.Instant.compare(a.completedAt, b.completedAt) || a.id.localeCompare(b.id),
-    )
-    .at(-1);
+    );
+
+const latestActive = (completions: readonly Completion[]): Completion | undefined =>
+  sortCompletions(completions).at(-1);
 
 function doneReason(
   doneToday: readonly Completion[],
   timeZone: string,
   names: ReadonlyMap<string, string>,
 ): string | undefined {
-  const entry = doneToday
-    .toSorted((a, b) => Temporal.Instant.compare(a.completedAt, b.completedAt))
-    .at(-1);
+  const entry = sortCompletions(doneToday).at(-1);
   if (!entry) return undefined;
   const time = timeLabel(entry.completedAt, timeZone);
   if (!entry.isHelp) return `Faite à ${time}`;
@@ -294,17 +298,32 @@ function doneReason(
   return name ? `Faite par ${name} à ${time} · coup de main` : `Faite à ${time} · coup de main`;
 }
 
-/** Dernier jour prévu couvert par la suite des validations non annulées. */
+/** Dernier jour prévu couvert en partant d'un seuil initial puis des validations actives. */
 function coverage(
   task: Task,
   active: readonly Completion[],
   timeZone: string,
+  initial?: Temporal.PlainDate,
 ): Temporal.PlainDate | undefined {
-  let frontier: Temporal.PlainDate | undefined;
+  let frontier = initial;
   for (const entry of active) {
     frontier = advanceCoverage(task, frontier, localDay(entry.completedAt, timeZone));
   }
   return frontier;
+}
+
+/** Dernier jour prévu couvert par les validations non annulées strictement antérieures à `day`. */
+export function coverageBeforeDay(
+  task: Task,
+  completions: readonly Completion[],
+  day: Temporal.PlainDate,
+  timeZone: string,
+): Temporal.PlainDate | undefined {
+  if (task.kind !== "recurring" || !task.schedule) return undefined;
+  const prior = sortCompletions(completions).filter(
+    (entry) => compareDays(localDay(entry.completedAt, timeZone), day) < 0,
+  );
+  return coverage(task, prior, timeZone);
 }
 
 /** L'état d'une ponctuelle : validée une fois, elle est terminée (hors vues actives). */
@@ -374,11 +393,12 @@ function uncoveredOccurrence(
   task: Task,
   active: readonly Completion[],
   timeZone: string,
+  initial?: Temporal.PlainDate,
 ): {
   readonly coveredThrough: Temporal.PlainDate | undefined;
   readonly nextOccurrence: Temporal.PlainDate | undefined;
 } {
-  const coveredThrough = coverage(task, active, timeZone);
+  const coveredThrough = coverage(task, active, timeZone, initial);
   return {
     coveredThrough,
     nextOccurrence: plannedDayOnOrAfter(
@@ -409,11 +429,12 @@ function timingDueDays(
 function recurringTiming(
   task: Task,
   active: readonly Completion[],
+  latest: Completion | undefined,
   today: Temporal.PlainDate,
   timeZone: string,
+  initial?: Temporal.PlainDate,
 ): RecurringTiming {
-  const { coveredThrough, nextOccurrence } = uncoveredOccurrence(task, active, timeZone);
-  const latest = active.at(-1);
+  const { coveredThrough, nextOccurrence } = uncoveredOccurrence(task, active, timeZone, initial);
   const lastDay = latest ? localDay(latest.completedAt, timeZone) : undefined;
   const maxDueDate = maxDelayDueDay(task, lastDay);
   const due = timingDueDays(nextOccurrence, maxDueDate, today);
@@ -448,16 +469,25 @@ function maxDelayReason(
   return `${daysBetween(lastDay, today)} j sans · max ${task.maxDelayDays} j`;
 }
 
+const rhythmReferenceDay = (
+  task: Task,
+  timing: RecurringTiming,
+  today: Temporal.PlainDate,
+): Temporal.PlainDate | undefined => {
+  if (!timing.isDue) return timing.nextOccurrence;
+  const ceiling = timing.isOverdue ? today.subtract({ days: 1 }) : today;
+  return plannedDayOnOrBefore(task, ceiling) ?? timing.nextOccurrence;
+};
+
 function rhythmReason(
   task: Task,
   timing: RecurringTiming,
   today: Temporal.PlainDate,
 ): string | undefined {
   if (!task.schedule) return undefined;
-  const day = timing.isDue
-    ? (plannedDayOnOrBefore(task, today) ?? timing.nextOccurrence)
-    : timing.nextOccurrence;
+  const day = rhythmReferenceDay(task, timing, today);
   if (!day) return undefined;
+  if (timing.isOverdue) return `Prévue ${dueDayLabel(day, today)}`;
   if (isTomorrowDay(day, today)) return "Prévue demain";
   if (timing.isDue && isDaily(task.schedule)) return "Tous les jours";
   return `Prévue ${dueDayLabel(day, today)}`;
@@ -466,13 +496,14 @@ function rhythmReason(
 function recurringState(
   task: Task,
   active: readonly Completion[],
+  latest: Completion | undefined,
   doneToday: readonly Completion[],
   today: Temporal.PlainDate,
   names: ReadonlyMap<string, string>,
   timeZone: string,
+  initial?: Temporal.PlainDate,
 ): TaskState {
-  const timing = recurringTiming(task, active, today, timeZone);
-  const latest = active.at(-1);
+  const timing = recurringTiming(task, active, latest, today, timeZone, initial);
   const reason =
     doneReason(doneToday, timeZone, names) ??
     maxDelayReason(task, timing, latest, today, timeZone) ??
@@ -512,16 +543,49 @@ export function taskStateForDay(
   timeZone: string,
   names: ReadonlyMap<string, string>,
 ): TaskState {
-  const active = completions
-    .filter((entry) => entry.cancelledAt === undefined)
-    .toSorted(
-      (a, b) => Temporal.Instant.compare(a.completedAt, b.completedAt) || a.id.localeCompare(b.id),
-    );
-  const latest = latestActive(active);
+  const active = sortCompletions(completions);
+  const latest = active.at(-1);
   const doneToday = active.filter((entry) => sameDay(localDay(entry.completedAt, timeZone), today));
   return task.kind === "once"
     ? onceState(task, latest, doneToday, today, names, timeZone)
-    : recurringState(task, active, doneToday, today, names, timeZone);
+    : recurringState(task, active, latest, doneToday, today, names, timeZone);
+}
+
+export type TaskCompletionWindow = {
+  readonly lastCompletion?: Completion | undefined;
+  readonly todayCompletions: readonly Completion[];
+  readonly priorCoveredThrough?: Temporal.PlainDate | undefined;
+};
+
+/**
+ * Reconstruit l'état d'une tâche depuis la fenêtre renvoyée par l'API (`lastCompletion`,
+ * validations du jour, `priorCoveredThrough`) à parité exacte avec l'historique complet.
+ */
+export function taskStateFromWindow(
+  task: Task,
+  window: TaskCompletionWindow,
+  today: Temporal.PlainDate,
+  timeZone: string,
+  names: ReadonlyMap<string, string>,
+): TaskState {
+  const doneToday = sortCompletions(window.todayCompletions).filter((entry) =>
+    sameDay(localDay(entry.completedAt, timeZone), today),
+  );
+  const prior =
+    window.lastCompletion?.cancelledAt === undefined ? window.lastCompletion : undefined;
+  const latest = latestActive([...(prior ? [prior] : []), ...doneToday]);
+  return task.kind === "once"
+    ? onceState(task, latest, doneToday, today, names, timeZone)
+    : recurringState(
+        task,
+        doneToday,
+        latest,
+        doneToday,
+        today,
+        names,
+        timeZone,
+        window.priorCoveredThrough,
+      );
 }
 
 /** Une validation n'est annulable que le jour du foyer où elle a été faite (ADR 0015, spec §4.2). */
@@ -530,7 +594,6 @@ export function canCancelCompletion(
   now: Temporal.Instant,
   timeZone: string,
 ): boolean {
-  if (completion.cancelledAt !== undefined) return true;
   return sameDay(localDay(completion.completedAt, timeZone), localDay(now, timeZone));
 }
 
@@ -621,6 +684,8 @@ export type TaskView = {
   readonly lastCompletion: CompletionView | null;
   /** Toutes les validations du jour courant, annulées comprises. */
   readonly todayCompletions: readonly CompletionView[];
+  /** Dernier jour prévu couvert avant aujourd'hui (dérivé à la volée, ADR 0015). */
+  readonly priorCoveredThrough: string | null;
   readonly state: TaskStateView;
 };
 
@@ -674,6 +739,29 @@ export function taskFromView(view: TaskView): Task {
     weights: view.weights,
     createdAt: Temporal.Instant.from(view.createdAt),
   };
+}
+
+/** Raccourci client : calcule l'état d'un `TaskView` reçu de `GET /api/tasks`. */
+export function taskStateFromView(
+  view: TaskView,
+  today: Temporal.PlainDate,
+  timeZone: string,
+  names: ReadonlyMap<string, string>,
+): TaskState {
+  return taskStateFromWindow(
+    taskFromView(view),
+    {
+      lastCompletion: view.lastCompletion ? completionFromView(view.lastCompletion) : undefined,
+      todayCompletions: view.todayCompletions.map(completionFromView),
+      priorCoveredThrough:
+        view.priorCoveredThrough === null
+          ? undefined
+          : Temporal.PlainDate.from(view.priorCoveredThrough),
+    },
+    today,
+    timeZone,
+    names,
+  );
 }
 
 /** `POST /api/tasks/:id/complete` : identifiant de validation généré par le client. */

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { TasksPayload } from "../../modules/tasks";
+import { taskStateFromView, type TasksPayload } from "../../modules/tasks";
 import {
   addMember,
   addTestCompletion,
@@ -294,4 +294,50 @@ test("retirer un membre transfère ses tâches à l'admin, sans effacer son nom 
   expect(help?.lastCompletion?.completedByMemberId).toBe(sam.memberId);
   expect(help?.state.reason).toBe("Faite par Sam à 08:00 · coup de main");
   expect(payload.members.map((member) => member.name)).toEqual(["Alex", "Sam"]);
+});
+
+test("GET /api/tasks préserve la couverture d'une validation anticipée faite la veille", async () => {
+  const { t, alex } = await household();
+  const task = addTestTask(t, alex.id, {
+    title: "Courses (Jow)",
+    emoji: "🛒",
+    schedule: { kind: "weekdays", weekdays: [3] },
+    startDate: day("2026-11-04"),
+    scheduleEffectiveFrom: day("2026-11-04"),
+  });
+  addTestCompletion(t, task.id, alex.id, {
+    id: "prev-wednesday",
+    at: Temporal.Instant.from("2026-11-18T10:00:00Z"),
+  });
+  const early = await t.send(`/api/tasks/${task.id}/complete`, {
+    method: "POST",
+    cookie: alex.cookie,
+    json: { id: crypto.randomUUID() },
+  });
+  expect(early.status).toBe(201);
+
+  t.advance({ hours: 24 });
+  const payload = await tasksOf(t, alex.cookie);
+  const view = payload.tasks[0];
+  if (!view) throw new Error("tâche absente");
+  expect(view.priorCoveredThrough).toBe("2026-11-25");
+  expect(view.state.section).toBe("hidden");
+
+  const names = new Map(payload.members.map((member) => [member.id, member.name]));
+  const clientState = taskStateFromView(
+    view,
+    Temporal.PlainDate.from(payload.today),
+    payload.timeZone,
+    names,
+  );
+  expect({
+    isDue: clientState.isDue,
+    isOverdue: clientState.isOverdue,
+    isTomorrow: clientState.isTomorrow,
+    isDoneToday: clientState.isDoneToday,
+    section: clientState.section,
+    reason: clientState.reason,
+    nextOccurrence: clientState.nextOccurrence?.toString() ?? null,
+    maxDueDate: clientState.maxDueDate?.toString() ?? null,
+  }).toEqual(view.state);
 });

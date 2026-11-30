@@ -14,6 +14,7 @@ import type { Storage, StoredMember } from "../storage/server";
 import {
   canCancelCompletion,
   CompleteInput,
+  coverageBeforeDay,
   formatDayLabel,
   localDay,
   taskState,
@@ -155,6 +156,17 @@ const latestActive = (completions: readonly Completion[]): Completion | undefine
     )
     .at(-1);
 
+const stateView = (state: ReturnType<typeof taskState>) => ({
+  isDue: state.isDue,
+  isOverdue: state.isOverdue,
+  isTomorrow: state.isTomorrow,
+  isDoneToday: state.isDoneToday,
+  section: state.section,
+  reason: state.reason,
+  nextOccurrence: state.nextOccurrence?.toString() ?? null,
+  maxDueDate: state.maxDueDate?.toString() ?? null,
+});
+
 const taskView = (
   task: Task,
   completions: readonly Completion[],
@@ -168,7 +180,7 @@ const taskView = (
   const todayCompletions = own.filter((completion) =>
     localDay(completion.completedAt, timeZone).equals(today),
   );
-  const state = taskState(task, own, now, timeZone, names);
+  const priorCoveredThrough = coverageBeforeDay(task, own, today, timeZone);
   return {
     id: task.id,
     householdId: task.householdId,
@@ -186,16 +198,8 @@ const taskView = (
     createdAt: task.createdAt.toString(),
     lastCompletion: last ? completionView(last) : null,
     todayCompletions: todayCompletions.map(completionView),
-    state: {
-      isDue: state.isDue,
-      isOverdue: state.isOverdue,
-      isTomorrow: state.isTomorrow,
-      isDoneToday: state.isDoneToday,
-      section: state.section,
-      reason: state.reason,
-      nextOccurrence: state.nextOccurrence?.toString() ?? null,
-      maxDueDate: state.maxDueDate?.toString() ?? null,
-    },
+    priorCoveredThrough: priorCoveredThrough?.toString() ?? null,
+    state: stateView(taskState(task, own, now, timeZone, names)),
   };
 };
 

@@ -57,17 +57,17 @@ export function LargeTitle({ title, subtitle, actions }: LargeTitleProps) {
           {title}
         </p>
       </div>
-      <header className="flex items-end justify-between gap-3 px-4 pt-[calc(env(safe-area-inset-top)+--spacing(3))] pb-4 min-[390px]:px-5">
-        <div className="min-w-0">
+      <header className="px-4 pt-[calc(env(safe-area-inset-top)+--spacing(3))] pb-4 min-[390px]:px-5">
+        <div className="flex items-end justify-between gap-3">
           <h1
             ref={titleRef}
             className="min-w-0 text-large-title font-bold tracking-[-0.02em] break-words text-label"
           >
             {title}
           </h1>
-          {subtitle ? <p className="mt-0.5 text-subhead text-label-2">{subtitle}</p> : null}
+          {actions ? <div className="flex shrink-0 items-center gap-2 pb-1">{actions}</div> : null}
         </div>
-        {actions ? <div className="flex shrink-0 items-center gap-2 pb-1">{actions}</div> : null}
+        {subtitle ? <p className="mt-0.5 text-subhead text-label-2">{subtitle}</p> : null}
       </header>
     </>
   );

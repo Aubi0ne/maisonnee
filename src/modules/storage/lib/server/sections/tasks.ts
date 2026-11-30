@@ -150,15 +150,8 @@ export function tasksSection(db: Db): TasksSection {
     },
 
     addTaskCompletion: (input) => {
-      const existing = db
-        .select()
-        .from(taskCompletions)
-        .where(eq(taskCompletions.id, input.id))
-        .get();
-      if (existing) {
-        return { ok: false, reason: "exists", completion: toStoredCompletion(existing) };
-      }
-      db.insert(taskCompletions)
+      const inserted = db
+        .insert(taskCompletions)
         .values({
           id: input.id,
           householdId: input.householdId,
@@ -169,18 +162,19 @@ export function tasksSection(db: Db): TasksSection {
           cancelledAt: input.cancelledAt?.toString() ?? null,
           cancelledByMemberId: input.cancelledByMemberId ?? null,
         })
-        .run();
-      const completion: Completion = {
-        id: input.id,
-        householdId: input.householdId,
-        taskId: input.taskId,
-        completedByMemberId: input.completedByMemberId,
-        completedAt: input.completedAt,
-        isHelp: input.isHelp,
-        ...(input.cancelledAt ? { cancelledAt: input.cancelledAt } : {}),
-        ...(input.cancelledByMemberId ? { cancelledByMemberId: input.cancelledByMemberId } : {}),
-      };
-      return { ok: true, completion };
+        .onConflictDoNothing({ target: taskCompletions.id })
+        .returning()
+        .get();
+      if (!inserted) {
+        const existing = db
+          .select()
+          .from(taskCompletions)
+          .where(eq(taskCompletions.id, input.id))
+          .get();
+        if (!existing) throw new Error(`Validation introuvable après conflit : ${input.id}`);
+        return { ok: false, reason: "exists", completion: toStoredCompletion(existing) };
+      }
+      return { ok: true, completion: toStoredCompletion(inserted) };
     },
 
     cancelTaskCompletion: ({ completionId, cancelledAt, cancelledByMemberId }) => {

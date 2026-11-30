@@ -126,8 +126,10 @@ export const screens: readonly Screen[] = [
     fullPage: true,
     prepare: async (page) => {
       await title(fr.today.title)(page);
-      await page.getByRole("radio", { name: fr.tabs.household }).click();
+      const household = page.getByRole("radio", { name: fr.tabs.household });
+      await household.click();
       await page.getByText("Réparer le vélo").waitFor();
+      await settle(household.locator("[aria-hidden='true']"));
     },
   },
   {

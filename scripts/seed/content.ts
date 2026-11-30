@@ -158,14 +158,17 @@ const tasks: Seeder = (context) => {
   });
   complete(stove, samId, "2026-11-24T14:10:00Z");
 
-  once({
+  const groceries = routine({
     ownerId: alexId,
     title: "Courses (Jow)",
     emoji: "🛒",
-    dueDate: demoDay("2026-11-25"),
+    schedule: { kind: "weekdays", weekdays: [3] },
+    startDate: demoDay("2026-11-18"),
+    scheduleEffectiveFrom: demoDay("2026-11-18"),
     trigger: "manual",
     weights: { execution: 2, thinking: 3 },
   });
+  complete(groceries, alexId, "2026-11-18T10:00:00Z");
 
   once({
     ownerId: samId,

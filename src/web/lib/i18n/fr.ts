@@ -46,7 +46,7 @@ export const fr = {
       tomorrow: "Demain",
     },
     summary: {
-      progress: (done: number, total: number) => `${done} faites sur ${total}`,
+      progress: (done: number, total: number) => `${done} faite${done > 1 ? "s" : ""} sur ${total}`,
       remaining: (count: number, late: number) =>
         late > 0
           ? `Il reste ${count} tâche${count > 1 ? "s" : ""}, dont ${late} en retard`

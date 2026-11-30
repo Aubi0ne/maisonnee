@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ScreenContent } from "../../../../web/components/ui/AppShell";
 import { Button } from "../../../../web/components/ui/Button";
 import { EmptyState } from "../../../../web/components/ui/EmptyState";
@@ -7,19 +7,17 @@ import { LargeTitle } from "../../../../web/components/ui/LargeTitle";
 import { ListSection } from "../../../../web/components/ui/ListSection";
 import { SegmentedControl } from "../../../../web/components/ui/SegmentedControl";
 import { SkeletonList } from "../../../../web/components/ui/Skeleton";
-import { TaskRow } from "../../../../web/components/ui/TaskRow";
+import { TaskRow, type TaskRowProps } from "../../../../web/components/ui/TaskRow";
 import { toast } from "../../../../web/components/ui/Toast";
 import { fr } from "../../../../web/lib/i18n/fr";
-import { MemberAvatar } from "../../../auth/web";
-import { meQuery } from "../../../auth/web";
+import { MemberAvatar, meQuery } from "../../../auth/web";
 import {
-  completionFromView,
   formatDayLabel,
   summarizeToday,
   taskFromView,
-  taskStateForDay,
-  type Completion,
+  taskStateFromView,
   type Task,
+  type TaskMemberView,
   type TaskState,
   type TasksPayload,
   type TaskView,
@@ -37,21 +35,26 @@ type Entry = {
 function entriesOf(payload: TasksPayload): readonly Entry[] {
   const today = Temporal.PlainDate.from(payload.today);
   const names = new Map(payload.members.map((member) => [member.id, member.name]));
-  return payload.tasks.map((view) => {
-    const task = taskFromView(view);
-    const completions = new Map<string, Completion>();
-    for (const completion of view.todayCompletions) {
-      completions.set(completion.id, completionFromView(completion));
-    }
-    if (view.lastCompletion) {
-      completions.set(view.lastCompletion.id, completionFromView(view.lastCompletion));
-    }
-    return {
-      task,
-      state: taskStateForDay(task, [...completions.values()], today, payload.timeZone, names),
-      view,
-    };
-  });
+  return payload.tasks.map((view) => ({
+    task: taskFromView(view),
+    state: taskStateFromView(view, today, payload.timeZone, names),
+    view,
+  }));
+}
+
+function ownerForScope(
+  scope: Scope,
+  ownerId: string,
+  members: ReadonlyMap<string, TaskMemberView>,
+): TaskRowProps["owner"] {
+  if (scope !== "household") return undefined;
+  const owner = members.get(ownerId);
+  if (!owner) return undefined;
+  return {
+    name: owner.name,
+    tint: owner.tint,
+    ...(owner.avatar ? { emoji: owner.avatar } : {}),
+  };
 }
 
 /** Bannière calme : X faites sur Y, ou le message « tout est fait ». */
@@ -86,10 +89,10 @@ function Summary({ states }: { states: readonly TaskState[] }) {
           </>
         ) : (
           <>
-            <p className="text-headline font-semibold text-label">
+            <p className="text-headline font-semibold text-label tabular-nums">
               {fr.today.summary.progress(summary.done, summary.total)}
             </p>
-            <p className="text-subhead text-label-2">
+            <p className="text-subhead text-label-2 tabular-nums">
               {fr.today.summary.remaining(summary.remaining, summary.late)}
             </p>
           </>
@@ -115,12 +118,69 @@ function ErrorState({ onRetry }: { onRetry: () => void }) {
   );
 }
 
+type TaskGroupProps = {
+  title: string;
+  tone?: "default" | "late";
+  count?: number;
+  entries: readonly Entry[];
+  scope: Scope;
+  members: ReadonlyMap<string, TaskMemberView>;
+  done?: boolean;
+  overdue?: boolean;
+  onTitleClick?: () => void;
+  expanded?: boolean;
+  actionLabel: (title: string) => string;
+  onAction: (entry: Entry) => void;
+};
+
+function TaskGroup({
+  title,
+  tone,
+  count,
+  entries,
+  scope,
+  members,
+  done,
+  overdue,
+  onTitleClick,
+  expanded,
+  actionLabel,
+  onAction,
+}: TaskGroupProps) {
+  if (entries.length === 0) return null;
+  return (
+    <ListSection
+      title={title}
+      tone={tone}
+      count={count}
+      onTitleClick={onTitleClick}
+      expanded={expanded}
+    >
+      {entries.map((entry) => (
+        <TaskRow
+          key={entry.task.id}
+          emoji={entry.task.emoji}
+          title={entry.task.title}
+          reason={entry.state.reason}
+          trigger={entry.task.trigger}
+          owner={ownerForScope(scope, entry.task.ownerId, members)}
+          done={done}
+          overdue={overdue}
+          actionLabel={actionLabel(entry.task.title)}
+          onAction={() => onAction(entry)}
+        />
+      ))}
+    </ListSection>
+  );
+}
+
 /** Écran Aujourd'hui : les tâches du jour filtrées sur Moi ou Foyer, validables d'un geste. */
 export function TodayScreen() {
   const { data: me } = useQuery(meQuery);
   const { data, isPending, isError, refetch } = useQuery(tasksQuery);
   const [scope, setScope] = useState<Scope>("me");
   const [doneOpen, setDoneOpen] = useState(true);
+  const inFlight = useRef(new Set<string>());
   const actions = useTaskActions();
 
   if (isPending) {
@@ -143,8 +203,8 @@ export function TodayScreen() {
   }
 
   const today = Temporal.PlainDate.from(data.today);
-  const entries = entriesOf(data);
-  const scoped = entries.filter(
+  const membersById = new Map(data.members.map((member) => [member.id, member]));
+  const scoped = entriesOf(data).filter(
     (entry) => scope === "household" || entry.task.ownerId === me?.member.id,
   );
   const late = scoped.filter((entry) => entry.state.section === "late");
@@ -153,22 +213,37 @@ export function TodayScreen() {
   const tomorrow = scoped.filter((entry) => entry.state.section === "tomorrow");
   const hasSections = late.length + due.length + done.length + tomorrow.length > 0;
 
-  const complete = async (entry: Entry) => {
-    const outcome = await actions.complete(entry.task.id);
-    if (!outcome.ok) {
-      toast({ message: fr.today.completeFailed });
-      return;
+  const cancelById = async (taskId: string, completionId: string) => {
+    if (inFlight.current.has(taskId)) return;
+    inFlight.current.add(taskId);
+    try {
+      const outcome = await actions.cancel(taskId, completionId);
+      if (!outcome.ok) toast({ message: fr.today.cancelFailed });
+    } finally {
+      inFlight.current.delete(taskId);
     }
-    toast({
-      message: fr.today.validated(entry.task.title),
-      action: {
-        onAction: () => {
-          void actions.cancel(entry.task.id, outcome.completionId).then((cancelled) => {
-            if (!cancelled.ok) toast({ message: fr.today.cancelFailed });
-          });
+  };
+
+  const complete = async (entry: Entry) => {
+    if (inFlight.current.has(entry.task.id)) return;
+    inFlight.current.add(entry.task.id);
+    try {
+      const outcome = await actions.complete(entry.task.id);
+      if (!outcome.ok) {
+        toast({ message: fr.today.completeFailed });
+        return;
+      }
+      toast({
+        message: fr.today.validated(entry.task.title),
+        action: {
+          onAction: () => {
+            void cancelById(entry.task.id, outcome.completionId);
+          },
         },
-      },
-    });
+      });
+    } finally {
+      inFlight.current.delete(entry.task.id);
+    }
   };
 
   const cancel = async (entry: Entry) => {
@@ -176,8 +251,7 @@ export function TodayScreen() {
       (candidate) => candidate.cancelledAt === null,
     );
     if (!completion) return;
-    const outcome = await actions.cancel(entry.task.id, completion.id);
-    if (!outcome.ok) toast({ message: fr.today.cancelFailed });
+    await cancelById(entry.task.id, completion.id);
   };
 
   return (
@@ -197,72 +271,45 @@ export function TodayScreen() {
       </ScreenContent>
       <ScreenContent className="flex flex-col gap-6 pb-8">
         {hasSections ? <Summary states={scoped.map((entry) => entry.state)} /> : null}
-        {late.length > 0 ? (
-          <ListSection title={fr.today.sections.late}>
-            {late.map((entry) => (
-              <TaskRow
-                key={entry.task.id}
-                emoji={entry.task.emoji}
-                title={entry.task.title}
-                reason={entry.state.reason}
-                trigger={entry.task.trigger}
-                overdue
-                actionLabel={fr.today.complete(entry.task.title)}
-                onAction={() => void complete(entry)}
-              />
-            ))}
-          </ListSection>
-        ) : null}
-        {due.length > 0 ? (
-          <ListSection title={fr.today.sections.due}>
-            {due.map((entry) => (
-              <TaskRow
-                key={entry.task.id}
-                emoji={entry.task.emoji}
-                title={entry.task.title}
-                reason={entry.state.reason}
-                trigger={entry.task.trigger}
-                actionLabel={fr.today.complete(entry.task.title)}
-                onAction={() => void complete(entry)}
-              />
-            ))}
-          </ListSection>
-        ) : null}
-        {done.length > 0 ? (
-          <ListSection
-            title={fr.today.sections.done}
-            onTitleClick={() => setDoneOpen((open) => !open)}
-            expanded={doneOpen}
-          >
-            {done.map((entry) => (
-              <TaskRow
-                key={entry.task.id}
-                emoji={entry.task.emoji}
-                title={entry.task.title}
-                reason={entry.state.reason}
-                trigger={entry.task.trigger}
-                done
-                actionLabel={fr.today.cancel(entry.task.title)}
-                onAction={() => void cancel(entry)}
-              />
-            ))}
-          </ListSection>
-        ) : null}
-        {tomorrow.length > 0 ? (
-          <ListSection title={fr.today.sections.tomorrow}>
-            {tomorrow.map((entry) => (
-              <TaskRow
-                key={entry.task.id}
-                emoji={entry.task.emoji}
-                title={entry.task.title}
-                reason={entry.state.reason}
-                trigger={entry.task.trigger}
-                actionLabel={fr.today.completeEarly(entry.task.title)}
-                onAction={() => void complete(entry)}
-              />
-            ))}
-          </ListSection>
-        ) : null}
+        <TaskGroup
+          title={fr.today.sections.late}
+          tone="late"
+          entries={late}
+          scope={scope}
+          members={membersById}
+          overdue
+          actionLabel={fr.today.complete}
+          onAction={(entry) => void complete(entry)}
+        />
+        <TaskGroup
+          title={fr.today.sections.due}
+          count={due.length}
+          entries={due}
+          scope={scope}
+          members={membersById}
+          actionLabel={fr.today.complete}
+          onAction={(entry) => void complete(entry)}
+        />
+        <TaskGroup
+          title={fr.today.sections.done}
+          count={done.length}
+          entries={done}
+          scope={scope}
+          members={membersById}
+          done
+          onTitleClick={() => setDoneOpen((open) => !open)}
+          expanded={doneOpen}
+          actionLabel={fr.today.cancel}
+          onAction={(entry) => void cancel(entry)}
+        />
+        <TaskGroup
+          title={fr.today.sections.tomorrow}
+          entries={tomorrow}
+          scope={scope}
+          members={membersById}
+          actionLabel={fr.today.completeEarly}
+          onAction={(entry) => void complete(entry)}
+        />
         {!hasSections ? (
           <div className="flex flex-1 items-center justify-center py-10">
             <EmptyState
