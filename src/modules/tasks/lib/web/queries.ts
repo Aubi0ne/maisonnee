@@ -18,9 +18,30 @@ export type CompleteOutcome =
 
 export type CancelOutcome = { readonly ok: boolean };
 
+/**
+ * Un refus d'écriture garde le code `snake_case` du serveur (ou `network_error`) : le formulaire le
+ * traduit, au lieu d'afficher un message générique pour tous les cas.
+ */
 export type SaveTaskOutcome =
   | { readonly ok: true; readonly task: TaskView }
-  | { readonly ok: false };
+  | { readonly ok: false; readonly code: string };
+
+/** Ce que le client Hono expose d'une réponse en erreur, sans dépendre de `Response`. */
+type ErrorResponse = {
+  readonly status: number;
+  json(): Promise<unknown>;
+};
+
+/** Le code d'erreur d'une réponse JSON `{ error }`, ou un code de repli lisible. */
+async function failureCode(res: ErrorResponse): Promise<string> {
+  try {
+    const body = (await res.json()) as { error?: unknown };
+    if (typeof body.error === "string" && body.error.length > 0) return body.error;
+  } catch {
+    // Corps absent ou illisible : on garde le repli.
+  }
+  return res.status === 401 ? "unauthorized" : "unknown";
+}
 
 /**
  * Valider (identifiant de validation généré par le client, donc rejouable) et annuler une
@@ -70,22 +91,22 @@ export function useTaskMutations() {
       try {
         const res = await api.tasks.$post({ json });
         await refresh();
-        if (!res.ok) return { ok: false };
+        if (!res.ok) return { ok: false, code: await failureCode(res) };
         return { ok: true, task: (await res.json()).task };
       } catch {
         await refresh();
-        return { ok: false };
+        return { ok: false, code: "network_error" };
       }
     },
     update: async (taskId: string, json: TaskPatchInput): Promise<SaveTaskOutcome> => {
       try {
         const res = await api.tasks[":id"].$patch({ param: { id: taskId }, json });
         await refresh();
-        if (!res.ok) return { ok: false };
+        if (!res.ok) return { ok: false, code: await failureCode(res) };
         return { ok: true, task: (await res.json()).task };
       } catch {
         await refresh();
-        return { ok: false };
+        return { ok: false, code: "network_error" };
       }
     },
   };

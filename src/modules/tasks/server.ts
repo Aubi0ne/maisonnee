@@ -195,6 +195,50 @@ function draftOf(task: Task, patch: TaskPatchInput, fields: PatchFields): TaskDr
   };
 }
 
+/** La date d'effet ne bouge que si le rythme change, ou si l'intervalle change de départ. */
+function effectiveFrom(
+  task: Task,
+  fields: PatchFields,
+  now: Temporal.Instant,
+  timeZone: string,
+): Temporal.PlainDate {
+  // La date de départ n'ordonne que l'intervalle ; sur une routine à jours fixes ou sans rythme,
+  // la modifier ne doit pas déplacer la date d'effet du rythme.
+  const startDateChanged =
+    fields.schedule?.kind === "interval" && !fields.startDate.equals(task.startDate);
+  const rhythmChanged =
+    scheduleKey(fields.schedule) !== scheduleKey(task.schedule) || startDateChanged;
+  return rhythmChanged ? localDay(now, timeZone) : task.scheduleEffectiveFrom;
+}
+
+/** Les champs facultatifs d'un patch, absents quand ils n'ont pas été fournis. */
+function optionalTaskFields(fields: PatchFields) {
+  return {
+    ...(fields.schedule === undefined ? {} : { schedule: fields.schedule }),
+    ...(fields.maxDelayDays === undefined ? {} : { maxDelayDays: fields.maxDelayDays }),
+    ...(fields.dueDate === undefined ? {} : { dueDate: fields.dueDate }),
+    ...(fields.notes === undefined ? {} : { notes: fields.notes }),
+  };
+}
+
+/**
+ * La date de départ d'un patch : une bascule vers l'intervalle sans date explicite s'ancre sur
+ * aujourd'hui, comme une création ; les autres cas gardent la date calculée.
+ */
+function resolveStartDate(
+  task: Task,
+  patch: TaskPatchInput,
+  fields: PatchFields,
+  now: Temporal.Instant,
+  timeZone: string,
+): Temporal.PlainDate {
+  const explicit =
+    hasOwn(patch, "startDate") && patch.startDate !== null && patch.startDate !== undefined;
+  const switchesToInterval =
+    fields.schedule?.kind === "interval" && task.schedule?.kind !== "interval";
+  return switchesToInterval && !explicit ? localDay(now, timeZone) : fields.startDate;
+}
+
 function taskWithPatch(
   task: Task,
   patch: TaskPatchInput,
@@ -204,12 +248,6 @@ function taskWithPatch(
   now: Temporal.Instant,
   timeZone: string,
 ): Task {
-  const rhythmChanged =
-    scheduleKey(fields.schedule) !== scheduleKey(task.schedule) ||
-    !fields.startDate.equals(task.startDate);
-  const scheduleEffectiveFrom = rhythmChanged
-    ? localDay(now, timeZone)
-    : task.scheduleEffectiveFrom;
   return {
     id: task.id,
     householdId: task.householdId,
@@ -218,14 +256,11 @@ function taskWithPatch(
     emoji: draft.emoji,
     kind: task.kind,
     startDate: fields.startDate,
-    scheduleEffectiveFrom,
+    scheduleEffectiveFrom: effectiveFrom(task, fields, now, timeZone),
     trigger: patch.trigger ?? task.trigger,
     weights: draft.weights,
     createdAt: task.createdAt,
-    ...(fields.schedule === undefined ? {} : { schedule: fields.schedule }),
-    ...(fields.maxDelayDays === undefined ? {} : { maxDelayDays: fields.maxDelayDays }),
-    ...(fields.dueDate === undefined ? {} : { dueDate: fields.dueDate }),
-    ...(fields.notes === undefined ? {} : { notes: fields.notes }),
+    ...optionalTaskFields(fields),
     ...(task.deletedAt === undefined ? {} : { deletedAt: task.deletedAt }),
   };
 }
@@ -247,11 +282,16 @@ export function updateTask(
   }
   const owner = patchOwner(storage, task, patch);
   if (!owner.ok) return { ok: false, reason: owner.reason };
+  const now = clock();
   const fields = patchFields(task, patch);
-  const draft = draftOf(task, patch, fields);
+  const resolvedFields = {
+    ...fields,
+    startDate: resolveStartDate(task, patch, fields, now, timeZone),
+  };
+  const draft = draftOf(task, patch, resolvedFields);
   const issue = validateTaskDraft(draft);
   if (issue) return { ok: false, reason: issue };
-  const updated = taskWithPatch(task, patch, draft, fields, owner.ownerId, clock(), timeZone);
+  const updated = taskWithPatch(task, patch, draft, resolvedFields, owner.ownerId, now, timeZone);
   storage.updateTask(updated);
   return { ok: true, task: updated };
 }

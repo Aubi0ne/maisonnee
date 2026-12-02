@@ -25,6 +25,7 @@ import {
   type TaskKind,
   type TaskMemberView,
   type TaskPatchInput,
+  type TasksPayload,
   type TaskView,
   type Trigger,
   type Weekday,
@@ -51,6 +52,26 @@ const MESSAGE_BY_ISSUE: Partial<Record<TaskInputFailure, string>> = {
 
 const scheduleMessage = (issue: TaskInputFailure | undefined): string | undefined =>
   issue === undefined ? undefined : MESSAGE_BY_ISSUE[issue];
+
+/** Les refus d'écriture du serveur, traduits par leur code `snake_case`. */
+const MESSAGE_BY_CODE: Record<string, string> = {
+  invalid_title: errors.title,
+  invalid_notes: errors.notes,
+  invalid_emoji: errors.emoji,
+  invalid_weight: errors.weight,
+  invalid_owner: errors.owner,
+  unauthorized: errors.access,
+  not_found: fr.taskForm.notFound,
+  schedule_empty: errors.weekdays,
+  invalid_weekdays: errors.weekdays,
+  invalid_interval: errors.interval,
+  invalid_max_delay: errors.maxDelay,
+  routine_needs_schedule_or_delay: errors.schedule,
+  routine_rule_on_once: errors.schedule,
+  due_date_on_routine: errors.schedule,
+};
+
+const saveMessage = (code: string): string => MESSAGE_BY_CODE[code] ?? errors.fail;
 
 type FormState = {
   readonly emoji: string;
@@ -155,7 +176,11 @@ const taskBody = (state: FormState): TaskPatchInput => {
     ...(state.kind === "recurring"
       ? {
           schedule: (schedule ?? null) as TaskPatchInput["schedule"],
-          startDate: state.startDate,
+          // Vide, la date est laissée au serveur : il applique aujourd'hui (jamais `""`, qui est
+          // refusé par le contrat avant même d'atteindre la règle métier).
+          ...(state.scheduleMode === "interval" && state.startDate.length > 0
+            ? { startDate: state.startDate }
+            : {}),
           maxDelayDays: state.maxDelayEnabled ? state.maxDelayDays : null,
         }
       : { dueDate: state.dueDate.length === 0 ? null : state.dueDate }),
@@ -279,10 +304,12 @@ function OwnerSection({
 function RoutineFields({
   state,
   update,
+  onScheduleModeChange,
   issue,
 }: {
   state: FormState;
   update: Update;
+  onScheduleModeChange: (mode: ScheduleMode) => void;
   issue: TaskInputFailure | undefined;
 }) {
   const message = scheduleMessage(issue);
@@ -293,7 +320,7 @@ function RoutineFields({
         label={fields.schedule}
         options={fields.scheduleModes}
         value={state.scheduleMode}
-        onValueChange={(mode) => update("scheduleMode", mode)}
+        onValueChange={onScheduleModeChange}
       />
       {state.scheduleMode === "weekdays" ? (
         <WeekdayPicker
@@ -348,14 +375,23 @@ function RoutineFields({
 function TimingSection({
   state,
   update,
+  onScheduleModeChange,
   issue,
 }: {
   state: FormState;
   update: Update;
+  onScheduleModeChange: (mode: ScheduleMode) => void;
   issue: TaskInputFailure | undefined;
 }) {
   if (state.kind === "recurring") {
-    return <RoutineFields state={state} update={update} issue={issue} />;
+    return (
+      <RoutineFields
+        state={state}
+        update={update}
+        onScheduleModeChange={onScheduleModeChange}
+        issue={issue}
+      />
+    );
   }
   return (
     <TextField
@@ -440,26 +476,38 @@ function TaskForm({ task, members, meId, today, onDone }: TaskFormProps) {
     task === undefined ? newState(meId, today) : editState(task),
   );
   const [issue, setIssue] = useState<TaskInputFailure | undefined>();
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveFailed, setSaveFailed] = useState<string | undefined>();
   const [saving, setSaving] = useState(false);
 
   const update: Update = (key, value) => {
     setState((current) => ({ ...current, [key]: value }));
     setIssue(undefined);
-    setSaveFailed(false);
+    setSaveFailed(undefined);
   };
 
   const changeKind = (kind: TaskKind) => {
     setState((current) => withKind(current, kind));
     setIssue(undefined);
-    setSaveFailed(false);
+    setSaveFailed(undefined);
+  };
+
+  // Vers l'intervalle, la date de départ est aujourd'hui : une valeur héritée d'un autre rythme
+  // n'a plus de sens et ferait démarrer la série à une date arbitraire.
+  const changeScheduleMode = (mode: ScheduleMode) => {
+    setState((current) =>
+      mode === "interval" && current.scheduleMode !== "interval"
+        ? { ...current, scheduleMode: mode, startDate: today.toString() }
+        : { ...current, scheduleMode: mode },
+    );
+    setIssue(undefined);
+    setSaveFailed(undefined);
   };
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     const problem = validateTaskDraft(draftOf(state));
     setIssue(problem);
-    setSaveFailed(false);
+    setSaveFailed(undefined);
     if (problem) return;
 
     setSaving(true);
@@ -469,7 +517,7 @@ function TaskForm({ task, members, meId, today, onDone }: TaskFormProps) {
       : await mutations.create(body as NewTaskInput);
     setSaving(false);
     if (!outcome.ok) {
-      setSaveFailed(true);
+      setSaveFailed(saveMessage(outcome.code));
       return;
     }
     toast({ message: fr.taskForm.saved });
@@ -508,7 +556,12 @@ function TaskForm({ task, members, meId, today, onDone }: TaskFormProps) {
         ownerId={state.ownerId}
         onOwnerChange={(ownerId) => update("ownerId", ownerId)}
       />
-      <TimingSection state={state} update={update} issue={issue} />
+      <TimingSection
+        state={state}
+        update={update}
+        onScheduleModeChange={changeScheduleMode}
+        issue={issue}
+      />
       <TriggerSection trigger={state.trigger} onChange={(trigger) => update("trigger", trigger)} />
       <WeightsSection
         execution={state.execution}
@@ -529,7 +582,7 @@ function TaskForm({ task, members, meId, today, onDone }: TaskFormProps) {
             className="mt-px size-4 shrink-0 text-late"
             strokeWidth={1.75}
           />
-          {errors.fail}
+          {saveFailed}
         </p>
       ) : null}
 
@@ -548,14 +601,89 @@ const editingTarget = (target: string | undefined): string | undefined =>
  * `?tache=<id>`. Les membres proposés sont les actifs du foyer ; le type n'est pas modifiable après
  * création.
  */
+type TaskFormBodyProps = {
+  target: string | undefined;
+  editingId: string | undefined;
+  onDone: () => void;
+};
+
+type TaskFormLoadedProps = {
+  data: TasksPayload;
+  meId: string;
+  target: string | undefined;
+  editingId: string | undefined;
+  onDone: () => void;
+};
+
+function TaskFormLoaded({ data, meId, target, editingId, onDone }: TaskFormLoadedProps) {
+  const task =
+    editingId === undefined ? undefined : data.tasks.find((entry) => entry.id === editingId);
+  if (editingId !== undefined && task === undefined) {
+    return (
+      <p role="alert" className="py-8 text-center text-subhead text-label-2">
+        {fr.taskForm.notFound}
+      </p>
+    );
+  }
+  return (
+    <TaskForm
+      key={`${target}-${task?.id ?? "new"}`}
+      task={task}
+      members={data.members.filter((member) => !member.removed)}
+      meId={meId}
+      today={Temporal.PlainDate.from(data.today)}
+      onDone={onDone}
+    />
+  );
+}
+
+/**
+ * Le contenu de la sheet selon l'état des requêtes : squelette pendant le chargement, erreur avec
+ * « Réessayer » si l'une échoue, « tâche introuvable » si l'URL pointe vers une tâche absente.
+ */
+function TaskFormBody({ target, editingId, onDone }: TaskFormBodyProps) {
+  const meResult = useQuery(meQuery);
+  const tasks = useQuery(tasksQuery);
+
+  if (tasks.isPending || meResult.isPending) {
+    return <Skeleton className="mt-2 h-64 w-full rounded-row" />;
+  }
+  if (tasks.isError || meResult.isError || meResult.data == null) {
+    return (
+      <div className="flex flex-col items-center gap-3 py-8 text-center">
+        <p role="alert" className="text-subhead text-label-2">
+          {fr.taskForm.loadFailed}
+        </p>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => {
+            void tasks.refetch();
+            void meResult.refetch();
+          }}
+        >
+          {fr.taskForm.retry}
+        </Button>
+      </div>
+    );
+  }
+  if (tasks.data === undefined) {
+    return <Skeleton className="mt-2 h-64 w-full rounded-row" />;
+  }
+  return (
+    <TaskFormLoaded
+      data={tasks.data}
+      meId={meResult.data.member.id}
+      target={target}
+      editingId={editingId}
+      onDone={onDone}
+    />
+  );
+}
+
 export function TaskFormHost() {
   const form = useTaskFormSheet();
-  const { data: me } = useQuery(meQuery);
-  const { data } = useQuery(tasksQuery);
   const editingId = editingTarget(form.target);
-  const task =
-    editingId === undefined ? undefined : data?.tasks.find((entry) => entry.id === editingId);
-  const ready = data !== undefined && me != null && (editingId === undefined || task !== undefined);
   const title = editingId === undefined ? fr.taskForm.createTitle : fr.taskForm.editTitle;
 
   return (
@@ -567,18 +695,7 @@ export function TaskFormHost() {
       title={title}
       detents={["large"]}
     >
-      {ready ? (
-        <TaskForm
-          key={`${form.target}-${task?.id ?? "new"}`}
-          task={task}
-          members={data.members.filter((member) => !member.removed)}
-          meId={me.member.id}
-          today={Temporal.PlainDate.from(data.today)}
-          onDone={form.close}
-        />
-      ) : (
-        <Skeleton className="mt-2 h-64 w-full rounded-row" />
-      )}
+      <TaskFormBody target={form.target} editingId={editingId} onDone={form.close} />
     </Sheet>
   );
 }

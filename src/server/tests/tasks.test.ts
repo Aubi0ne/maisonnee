@@ -525,6 +525,59 @@ test("changer le rythme réinitialise la date d'effet à aujourd'hui, dans le fu
   expect(updated.scheduleEffectiveFrom).toBe("2026-11-24");
 });
 
+test("PATCH d'une date de départ seule ne déplace pas la date d'effet d'une routine à jours fixes", async () => {
+  const { t, alex } = await household();
+  const task = addTestTask(t, alex.id, {
+    schedule: { kind: "weekdays", weekdays: [2] },
+    startDate: day("2026-11-01"),
+    scheduleEffectiveFrom: day("2026-11-01"),
+  });
+
+  const res = await patchTaskApi(t, alex.cookie, task.id, { startDate: "2026-11-20" });
+
+  expect(res.status).toBe(200);
+  const { task: updated } = (await res.json()) as { task: TaskView };
+  expect(updated.startDate).toBe("2026-11-20");
+  expect(updated.scheduleEffectiveFrom).toBe("2026-11-01");
+});
+
+test("PATCH d'une date de départ seule ne déplace pas la date d'effet d'une routine sans rythme", async () => {
+  const { t, alex } = await household();
+  const task = addTestTask(t, alex.id, {
+    schedule: undefined,
+    maxDelayDays: 3,
+    startDate: day("2026-11-01"),
+    scheduleEffectiveFrom: day("2026-11-01"),
+  });
+
+  const res = await patchTaskApi(t, alex.cookie, task.id, { startDate: "2026-11-20" });
+
+  expect(res.status).toBe(200);
+  const { task: updated } = (await res.json()) as { task: TaskView };
+  expect(updated.startDate).toBe("2026-11-20");
+  expect(updated.scheduleEffectiveFrom).toBe("2026-11-01");
+});
+
+test("passer à l'intervalle sans date de départ ancre la tâche sur aujourd'hui", async () => {
+  const { t, alex } = await household();
+  const task = addTestTask(t, alex.id, {
+    schedule: { kind: "weekdays", weekdays: [2] },
+    startDate: day("2026-11-01"),
+    scheduleEffectiveFrom: day("2026-11-01"),
+  });
+  t.advance({ hours: 24 });
+
+  const res = await patchTaskApi(t, alex.cookie, task.id, {
+    schedule: { kind: "interval", days: 10 },
+  });
+
+  expect(res.status).toBe(200);
+  const { task: updated } = (await res.json()) as { task: TaskView };
+  expect(updated.schedule).toEqual({ kind: "interval", days: 10 });
+  expect(updated.startDate).toBe("2026-11-25");
+  expect(updated.scheduleEffectiveFrom).toBe("2026-11-25");
+});
+
 test("PATCH /api/tasks/:id refuse un changement de type et laisse les autres règles s'appliquer", async () => {
   const { t, alex } = await household();
   const task = addTestTask(t, alex.id);
