@@ -130,6 +130,7 @@ const tasks: Seeder = (context) => {
     ownerId: alexId,
     title: "Lancer le Roomba",
     emoji: "🧹",
+    notes: "Ramasser les câbles du salon avant de le lancer.",
     maxDelayDays: 3,
     startDate: demoDay("2026-11-01"),
     scheduleEffectiveFrom: demoDay("2026-11-01"),

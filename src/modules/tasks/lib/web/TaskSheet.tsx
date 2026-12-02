@@ -27,9 +27,9 @@ import { taskActivityQuery, useTaskLifecycle } from "./taskSheetQueries";
 const text = fr.taskSheet;
 
 /**
- * La fiche tâche (`?fiche=<id>`, ouverte depuis Aujourd'hui et Tâches) : détails, règle, activité
- * récente et actions Valider / Annuler la validation du jour, Modifier, Supprimer (restaurable par
- * le toast « Annuler »).
+ * La fiche tâche (`?fiche=<id>`, ouverte depuis Aujourd'hui et Tâches) : détails, notes, règle,
+ * activité récente et actions Valider / Annuler la validation du jour, Modifier (le formulaire de
+ * tâche), Supprimer (restaurable par le toast « Annuler »).
  */
 export function TaskSheet() {
   const sheet = useTaskSheet();
@@ -165,6 +165,13 @@ function TaskSheetContent({ payload, task, onDeleted }: ContentProps) {
         ) : null}
       </div>
 
+      {task.notes ? (
+        <ListSection title={text.notes}>
+          <ListRow className="text-subhead whitespace-pre-line break-words text-label">
+            {task.notes}
+          </ListRow>
+        </ListSection>
+      ) : null}
       <RuleSection task={task} today={today} />
       <ActivitySection taskId={task.id} busy={busy} onCancel={(id) => void cancel(id)} />
 

@@ -73,9 +73,6 @@ export const fr = {
   tasks: {
     title: "Tâches",
     newTask: "Nouvelle tâche",
-    edit: (title: string) => `Modifier ${title}`,
-    editAction: "Modifier",
-    all: "Toutes les tâches",
     loadFailed: "Les tâches n’ont pas pu être chargées. Réessaie dans un instant.",
     retry: "Réessayer",
     empty: {
@@ -239,7 +236,6 @@ export const fr = {
     },
   },
   taskList: {
-    newTask: "Nouvelle tâche",
     searchLabel: "Rechercher une tâche",
     searchPlaceholder: "Rechercher",
     groupingLabel: "Regroupement",
@@ -263,6 +259,7 @@ export const fr = {
     close: "Fermer",
     edit: "Modifier",
     trigger: { auto: "🤖 l’app y pense", manual: "🧠 quelqu’un y pense" },
+    notes: "Notes",
     rule: "Règle",
     schedule: "Rythme",
     maxDelay: "Délai max",

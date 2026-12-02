@@ -94,7 +94,12 @@ export function TasksScreen() {
       title={fr.tasks.title}
       actions={
         <>
-          <Button variant="plain" aria-label={text.newTask} className="px-3" onClick={form.openNew}>
+          <Button
+            variant="plain"
+            aria-label={fr.tasks.newTask}
+            className="px-3"
+            onClick={form.openNew}
+          >
             <Plus aria-hidden="true" className="size-6" strokeWidth={ICON_STROKE_WIDTH} />
           </Button>
           <MemberAvatar />
@@ -190,7 +195,7 @@ export function TasksScreen() {
               description={fr.tasks.empty.description}
               action={
                 <Button variant="secondary" onClick={form.openNew}>
-                  {text.newTask}
+                  {fr.tasks.newTask}
                 </Button>
               }
             />
