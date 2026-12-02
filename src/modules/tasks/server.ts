@@ -1,7 +1,8 @@
 /**
  * Tâches côté serveur : lecture d'Aujourd'hui (règles pures appliquées ici, ADR 0015), validation
- * idempotente par identifiant client, annulation limitée au jour du foyer, et services d'écriture
- * utilisés par le seed, le formulaire et l'API (`POST /tasks`, `PATCH /tasks/:id`).
+ * idempotente par identifiant client, annulation limitée au jour du foyer, activité d'une tâche,
+ * suppression douce restaurable, et services d'écriture utilisés par le seed, le formulaire et l'API
+ * (`POST /tasks`, `PATCH /tasks/:id`).
  *
  * `GET /tasks` ne tronque jamais l'historique : chaque tâche porte sa dernière validation non
  * annulée quel que soit son âge et toutes les validations du jour (annulées comprises). Aucun état
@@ -20,14 +21,18 @@ import {
   NewTaskInput,
   TaskPatchInput,
   taskState,
+  TASK_ACTIVITY_LIMIT,
   validateTaskDraft,
   type Completion,
   type CompletionView,
   type NewTask,
   type Schedule,
+  type ActivityEntryView,
   type Task,
+  type TaskActivityPayload,
   type TaskDraft,
   type TaskInputFailure,
+  type TaskMemberView,
   type TasksPayload,
   type TaskView,
   type Weights,
@@ -509,7 +514,90 @@ export function tasksRoutes(deps: AuthDeps) {
       });
       if (!cancelled) return notFound(c);
       return c.json({ completion: completionView(cancelled) }, 200);
+    })
+
+    // ── Fiche tâche : activité et suppression douce (ticket 4) ──
+    .get("/tasks/:id/activity", (c) => {
+      const member = currentMember(c, deps);
+      if (!member) return unauthorized(c);
+      const found = storage.findMember(member.id);
+      if (!found) return unauthorized(c);
+      const task = storage.findTask(c.req.param("id"));
+      if (!task || task.householdId !== found.household.id) return notFound(c);
+      const payload: TaskActivityPayload = taskActivity(
+        storage,
+        task,
+        clock(),
+        found.household.timeZone,
+      );
+      return c.json(payload, 200);
+    })
+
+    .delete("/tasks/:id", (c) => {
+      const member = currentMember(c, deps);
+      if (!member) return unauthorized(c);
+      const task = storage.findTaskIncludingDeleted(c.req.param("id"));
+      if (!task || task.householdId !== member.householdId) return notFound(c);
+      const deleted = storage.softDeleteTask(task.id, clock());
+      if (!deleted) return notFound(c);
+      return c.json({ task: deletionView(deleted) }, 200);
+    })
+
+    .post("/tasks/:id/restore", (c) => {
+      const member = currentMember(c, deps);
+      if (!member) return unauthorized(c);
+      const task = storage.findTaskIncludingDeleted(c.req.param("id"));
+      if (!task || task.householdId !== member.householdId) return notFound(c);
+      const restored = storage.restoreTask(task.id);
+      if (!restored) return notFound(c);
+      return c.json({ task: deletionView(restored) }, 200);
     });
 }
+
+const deletionView = (task: Task) => ({
+  id: task.id,
+  deletedAt: task.deletedAt?.toString() ?? null,
+});
+
+/**
+ * Les dernières validations d'une tâche (annulées comprises), avec le membre qui a validé ou
+ * annulé, même retiré du foyer : l'activité ne perd jamais un nom.
+ */
+function taskActivity(
+  storage: Storage,
+  task: Task,
+  now: Temporal.Instant,
+  timeZone: string,
+): TaskActivityPayload {
+  const members = new Map(
+    storage
+      .listMembersIncludingRemoved(task.householdId)
+      .map((member) => [member.id, memberView(member)]),
+  );
+  const memberOf = (id: string): TaskMemberView =>
+    members.get(id) ?? { id, name: "?", tint: 1, avatar: null, removed: true };
+  const entries = storage
+    .listTaskActivity(task.id, TASK_ACTIVITY_LIMIT)
+    .map((completion): ActivityEntryView => ({
+      id: completion.id,
+      completedAt: completion.completedAt.toString(),
+      completedBy: memberOf(completion.completedByMemberId),
+      isHelp: completion.isHelp,
+      cancelledAt: completion.cancelledAt?.toString() ?? null,
+      cancelledBy:
+        completion.cancelledByMemberId === undefined
+          ? null
+          : memberOf(completion.cancelledByMemberId),
+      cancellable:
+        completion.cancelledAt === undefined && canCancelCompletion(completion, now, timeZone),
+    }));
+  return {
+    taskId: task.id,
+    today: localDay(now, timeZone).toString(),
+    timeZone,
+    entries,
+  };
+}
+
 
 export type { Schedule };

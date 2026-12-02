@@ -2,7 +2,7 @@
  * Stockage des tâches (ADR 0013, 0015) : la règle et les validations immuables, jamais l'état
  * dérivé. Les jours sont des `AAAA-MM-JJ` du fuseau du foyer, les instants de l'ISO UTC.
  */
-import { asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import type { Completion, Schedule, Task, Weekday, Weight } from "../../../../tasks";
 import type { Db } from "../database";
 import { taskCompletions, tasks } from "../schema";
@@ -33,6 +33,17 @@ export type TasksSection = {
     readonly cancelledAt: Temporal.Instant;
     readonly cancelledByMemberId: string;
   }) => Completion | undefined;
+  /** Une tâche, même supprimée (pour la restaurer). */
+  readonly findTaskIncludingDeleted: (taskId: string) => Task | undefined;
+  /**
+   * Suppression douce : pose `deletedAt` s'il est absent (la première suppression fait foi) ;
+   * la tâche et ses validations restent. Rend la tâche telle qu'elle est stockée ensuite.
+   */
+  readonly softDeleteTask: (taskId: string, deletedAt: Temporal.Instant) => Task | undefined;
+  /** Annule la suppression douce ; sans effet sur une tâche active. */
+  readonly restoreTask: (taskId: string) => Task | undefined;
+  /** Les `limit` validations les plus récentes d'une tâche, annulées comprises. */
+  readonly listTaskActivity: (taskId: string, limit: number) => readonly Completion[];
 };
 
 const instantOrUndefined = (value: string | null) =>
@@ -196,5 +207,39 @@ export function tasksSection(db: Db): TasksSection {
         .get();
       return row ? toStoredCompletion(row) : undefined;
     },
+
+    findTaskIncludingDeleted: (taskId) => {
+      const row = db.select().from(tasks).where(eq(tasks.id, taskId)).get();
+      return row ? toStoredTask(row) : undefined;
+    },
+
+    softDeleteTask: (taskId, deletedAt) => {
+      db.update(tasks)
+        .set({ deletedAt: deletedAt.toString() })
+        .where(and(eq(tasks.id, taskId), isNull(tasks.deletedAt)))
+        .run();
+      const row = db.select().from(tasks).where(eq(tasks.id, taskId)).get();
+      return row ? toStoredTask(row) : undefined;
+    },
+
+    restoreTask: (taskId) => {
+      const row = db
+        .update(tasks)
+        .set({ deletedAt: null })
+        .where(eq(tasks.id, taskId))
+        .returning()
+        .get();
+      return row ? toStoredTask(row) : undefined;
+    },
+
+    listTaskActivity: (taskId, limit) =>
+      db
+        .select()
+        .from(taskCompletions)
+        .where(eq(taskCompletions.taskId, taskId))
+        .orderBy(desc(taskCompletions.completedAt), desc(taskCompletions.id))
+        .limit(limit)
+        .all()
+        .map(toStoredCompletion),
   };
 }
