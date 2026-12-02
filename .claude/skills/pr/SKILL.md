@@ -12,6 +12,13 @@ metadata:
 Use this template for writing the PR body:
 
 ```markdown
+## Risque
+
+**<faible | moyen | élevé>** — `bun run risk` (lignes `RISK:` / `AUTO-MERGE:`).
+
+<une phrase : le rayon d'impact, pas la probabilité. Données, déploiement, dépendances, CI, gate ou
+authentification = porte à sens unique ; UI, docs et tests = réversible.>
+
 ## Summary
 
 <diagram, diff-sketch, or tree>
@@ -168,3 +175,9 @@ Execution-based evidence is A-tier. Test results, console output. Show the exact
 Describe whether it's a one-way or two-way door. You can walk back through two-way doors, but not one-way doors. A PR that is cheap to roll back is lower risk. Changes that involve destructive actions or hard-to-reverse decisions are one-way doors.
 
 The blast radius is the potential impact or scope of the changes introduced by this PR. Consider all possibilities. Examples are layout shift, breakages for consumers, mobile responsiveness, etc.
+
+Run `bun run risk <base>` and copy its verdict into `## Risque` rather than re-deriving it by hand.
+`AUTO-MERGE: yes` means the change is reversible **and** `harness.json` porte `pr.gate: auto` : la PR
+peut être mergée dès que la CI est verte et que la review a convergé. Un risque élevé ne s'auto-merge
+jamais, même si la CI est verte.
+

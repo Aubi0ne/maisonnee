@@ -492,6 +492,8 @@ nodes:
     allowed_tools: [Read, Grep, Glob, Bash, Write, Skill]
     prompt: |
       Use the pr skill to write the PR body for `git diff $BASE_BRANCH...HEAD`.
+      Start the body with the `## Risque` section from `bun run risk $BASE_BRANCH` (Bash is
+      allowed); if the script is absent, write `## Risque : à évaluer` and say why.
       Domain language: French (the ticket is in French). Use the facts below as
       evidence (real test output, not invented). Add a short "Review" section
       summarising the independent review rounds below (findings found / fixed,
@@ -644,6 +646,21 @@ nodes:
     bash: |
       echo "Remote non-GitHub : branche $(git branch --show-current) poussée, MR non créée."
       echo "Corps de MR prêt : $ARTIFACTS_DIR/pr.md"
+
+  # `pr.gate: auto` (harness.json) + rayon faible (scripts/risk.ts) → auto-merge, une fois la CI
+  # verte et la review convergée. Tout le reste reste à toi. Un dépôt sans risk.ts ne s'auto-merge pas.
+  - id: auto-merge
+    depends_on: [ready]
+    timeout: 60000
+    bash: |
+      if [ ! -f scripts/risk.ts ]; then echo no-risk-script; exit 0; fi
+      OUT=$(bun run --silent risk "$BASE_BRANCH" 2>/dev/null || true)
+      printf '%s\n' "$OUT"
+      if printf '%s' "$OUT" | grep -q '^AUTO-MERGE: yes$'; then
+        gh pr merge --squash --auto --delete-branch >/dev/null 2>&1 && echo auto-merge-enabled || echo auto-merge-refused
+      else
+        echo human
+      fi
 
   # ───────────────────────── 9. Échec → le ticket le dit (et ce qu'il reste à trancher) ─────────────────────────
   # Tourne quoi qu'il arrive en amont : si aucune MR « ready » n'existe, ticket → agent:failed + commentaire
