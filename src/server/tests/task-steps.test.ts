@@ -287,6 +287,38 @@ test("l'activité inclut les coches et décoches d'étapes dans les 20 dernière
   });
 });
 
+test("une validation créée par la dernière étape s'annule en décochant, pas depuis l'activité", async () => {
+  const { t, alex, sam } = await household();
+  const res = await createLesson(t, alex.cookie, stepsOf(sam.memberId, alex.id));
+  const task = ((await res.json()) as { task: TaskView }).task;
+  const checked = await createTaskStepCheck(t, alex.cookie, task.id, viewStep(task, 2).id);
+  const completion = ((await checked.json()) as { task: TaskView }).task.lastCompletion;
+  if (!completion) throw new Error("validation attendue");
+
+  const activity = (await (
+    await t.send(`/api/tasks/${task.id}/activity`, { cookie: alex.cookie })
+  ).json()) as TaskActivityPayload;
+  expect(activity.entries.find((entry) => entry.id === completion.id)).toMatchObject({
+    cancellable: false,
+  });
+
+  const cancel = await t.send(`/api/tasks/${task.id}/completions/${completion.id}/cancel`, {
+    method: "POST",
+    cookie: alex.cookie,
+  });
+  expect(cancel.status).toBe(409);
+  expect(await cancel.json()).toEqual({ error: "completion_linked_to_steps" });
+
+  const unchecked = await t.send(`/api/tasks/${task.id}/steps/${viewStep(task, 2).id}/uncheck`, {
+    method: "POST",
+    cookie: alex.cookie,
+  });
+  expect(unchecked.status).toBe(200);
+  const reopened = ((await unchecked.json()) as { task: TaskView }).task;
+  expect(reopened.cycle).toMatchObject({ completed: false });
+  expect(reopened.todayCompletions[0]).toMatchObject({ cancelledAt: TEST_NOW.toString() });
+});
+
 test("retirer un membre transfère aussi ses étapes à l'admin", async () => {
   const { t, alex, sam } = await household();
   const res = await createLesson(t, alex.cookie, stepsOf(sam.memberId, alex.id));

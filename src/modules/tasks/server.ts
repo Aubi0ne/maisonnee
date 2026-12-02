@@ -802,6 +802,50 @@ function checkStepRoute(
   );
 }
 
+/** Refus d'annulation d'une validation : cycle lié aux étapes, ou jour passé. */
+function cancelBlockedReason(
+  completion: Completion,
+  now: Temporal.Instant,
+  timeZone: string,
+): "completion_linked_to_steps" | "completion_not_today" | undefined {
+  if (completion.cycleId !== undefined) return "completion_linked_to_steps";
+  return canCancelCompletion(completion, now, timeZone) ? undefined : "completion_not_today";
+}
+
+/**
+ * Annule une validation du jour. Une validation de cycle s'annule en décochant son étape
+ * (ADR 0015), pas ici : sinon un cycle complet resterait sans validation.
+ */
+function cancelCompletionRoute(
+  c: Context,
+  deps: AuthDeps,
+  taskId: string,
+  completionId: string,
+): Response {
+  const { storage, clock } = deps;
+  const member = currentMember(c, deps);
+  if (!member) return unauthorized(c);
+  const task = storage.findTask(taskId);
+  if (!task || task.householdId !== member.householdId) return notFound(c);
+  const completion = storage.findTaskCompletion(completionId);
+  if (!completion || completion.taskId !== task.id) return notFound(c);
+  if (completion.cancelledAt !== undefined) {
+    return c.json({ completion: completionView(completion) }, 200);
+  }
+  const now = clock();
+  const found = storage.findMember(member.id);
+  if (!found) return unauthorized(c);
+  const blocked = cancelBlockedReason(completion, now, found.household.timeZone);
+  if (blocked !== undefined) return c.json({ error: blocked }, 409);
+  const cancelled = storage.cancelTaskCompletion({
+    completionId: completion.id,
+    cancelledAt: now,
+    cancelledByMemberId: member.id,
+  });
+  if (!cancelled) return notFound(c);
+  return c.json({ completion: completionView(cancelled) }, 200);
+}
+
 /** Routes des tâches, montées sous `/api` par `src/server/app.ts`. */
 export function tasksRoutes(deps: AuthDeps) {
   const { storage, clock } = deps;
@@ -968,30 +1012,9 @@ export function tasksRoutes(deps: AuthDeps) {
         );
       })
 
-      .post("/tasks/:id/completions/:completionId/cancel", (c) => {
-        const member = currentMember(c, deps);
-        if (!member) return unauthorized(c);
-        const task = storage.findTask(c.req.param("id"));
-        if (!task || task.householdId !== member.householdId) return notFound(c);
-        const completion = storage.findTaskCompletion(c.req.param("completionId"));
-        if (!completion || completion.taskId !== task.id) return notFound(c);
-        if (completion.cancelledAt !== undefined) {
-          return c.json({ completion: completionView(completion) }, 200);
-        }
-        const now = clock();
-        const found = storage.findMember(member.id);
-        if (!found) return unauthorized(c);
-        if (!canCancelCompletion(completion, now, found.household.timeZone)) {
-          return c.json({ error: "completion_not_today" } as const, 409);
-        }
-        const cancelled = storage.cancelTaskCompletion({
-          completionId: completion.id,
-          cancelledAt: now,
-          cancelledByMemberId: member.id,
-        });
-        if (!cancelled) return notFound(c);
-        return c.json({ completion: completionView(cancelled) }, 200);
-      })
+      .post("/tasks/:id/completions/:completionId/cancel", (c) =>
+        cancelCompletionRoute(c, deps, c.req.param("id"), c.req.param("completionId")),
+      )
 
       // ── Fiche tâche : activité et suppression douce ──
       .get("/tasks/:id/activity", (c) => {
@@ -1068,7 +1091,9 @@ function taskActivity(
           ? null
           : memberOf(completion.cancelledByMemberId),
       cancellable:
-        completion.cancelledAt === undefined && canCancelCompletion(completion, now, timeZone),
+        completion.cancelledAt === undefined &&
+        completion.cycleId === undefined &&
+        canCancelCompletion(completion, now, timeZone),
     }));
   const stepEntries = storage
     .listTaskStepChecksByTask(task.id)
