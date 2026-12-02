@@ -116,6 +116,8 @@ export const screens: readonly Screen[] = [
     prepare: async (page) => {
       await title(fr.today.title)(page);
       await page.getByText("Lancer le Roomba").waitFor();
+      await page.getByText("Lessive", { exact: true }).waitFor();
+      await page.getByRole("img", { name: fr.stepRing.label(1, 3) }).waitFor();
     },
   },
   {
@@ -152,6 +154,22 @@ export const screens: readonly Screen[] = [
     prepare: async (page) => {
       await title(fr.tasks.title)(page);
       await page.getByRole("button", { name: fr.taskList.open("Réparer le vélo") }).waitFor();
+    },
+  },
+  {
+    name: "fiche-tache-etapes",
+    path: "/taches",
+    instance: "demo",
+    auth: "alex",
+    prepare: async (page) => {
+      await openAndSettle(
+        fr.taskList.open("Lessive"),
+        (current) => current.getByRole("dialog", { name: fr.taskSheet.title }),
+        fr.tasks.title,
+      )(page);
+      const sheet = page.getByRole("dialog", { name: fr.taskSheet.title });
+      await sheet.getByText(fr.taskSheet.stepCount(1, 3)).waitFor();
+      await sheet.getByText("Étendre", { exact: true }).waitFor();
     },
   },
   {

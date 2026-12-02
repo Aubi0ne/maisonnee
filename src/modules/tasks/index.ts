@@ -19,6 +19,36 @@ export const MAX_DELAY_DAYS = 365;
 export const TASK_TITLE_MAX = 80;
 export const TASK_NOTES_MAX = 500;
 
+/** Une routine séquentielle a 0 étape (routine simple) ou 2 à 10 étapes (spec §4.3). */
+export const STEP_MIN = 2;
+export const STEP_MAX = 10;
+export const STEP_LABEL_MAX = 80;
+/** Délai après l'étape précédente : 0 à 7 jours (0 = « dans la foulée », jamais en retard). */
+export const STEP_DELAY_MAX_MINUTES = 10_080;
+export const STEP_DELAY_DEFAULT_MINUTES = 60;
+
+/** Sous-tâche ordonnée d'une routine séquentielle (`position` commence à 1). */
+export type TaskStep = {
+  readonly id: string;
+  readonly position: number;
+  readonly label: string;
+  readonly ownerId: string;
+  /** Minutes après la coche de l'étape précédente ; `0` = dans la foulée. */
+  readonly delayMinutes: number;
+};
+
+/** Trace immuable d'une étape cochée (ADR 0015) ; `id` est généré par le client. */
+export type StepCheck = {
+  readonly id: string;
+  readonly cycleId: string;
+  readonly stepId: string;
+  readonly checkedByMemberId: string;
+  readonly checkedAt: Temporal.Instant;
+  readonly isHelp: boolean;
+  readonly uncheckedAt?: Temporal.Instant | undefined;
+  readonly uncheckedByMemberId?: string | undefined;
+};
+
 /** Rythme : jours de semaine fixes, ou tous les N jours ancrés sur `Task.startDate`. */
 export type Schedule =
   | { readonly kind: "weekdays"; readonly weekdays: readonly Weekday[] }
@@ -34,6 +64,8 @@ export type Completion = {
   readonly completedByMemberId: string;
   readonly completedAt: Temporal.Instant;
   readonly isHelp: boolean;
+  /** Cycle dont la dernière étape a créé cette validation (ADR 0015). */
+  readonly cycleId?: string | undefined;
   readonly cancelledAt?: Temporal.Instant | undefined;
   readonly cancelledByMemberId?: string | undefined;
 };
@@ -55,6 +87,8 @@ export type Task = {
   readonly dueDate?: Temporal.PlainDate | undefined;
   /** Précisions libres (≤ 500 caractères), absentes quand vides. */
   readonly notes?: string | undefined;
+  /** Étapes ordonnées d'une routine séquentielle (0 ou 2 à 10). */
+  readonly steps?: readonly TaskStep[] | undefined;
   readonly trigger: Trigger;
   readonly weights: Weights;
   readonly createdAt: Temporal.Instant;
@@ -208,7 +242,11 @@ export type TaskRuleFailure =
   | "schedule_empty"
   | "invalid_weekdays"
   | "invalid_interval"
-  | "invalid_max_delay";
+  | "invalid_max_delay"
+  | "step_count_invalid"
+  | "steps_on_once"
+  | "invalid_step_label"
+  | "invalid_step_delay";
 
 function scheduleIssue(schedule: Schedule | undefined): TaskRuleFailure | undefined {
   if (!schedule) return undefined;
@@ -236,10 +274,41 @@ export type TaskShape = {
   readonly schedule?: Schedule | undefined;
   readonly maxDelayDays?: number | undefined;
   readonly dueDate?: Temporal.PlainDate | undefined;
+  readonly steps?: readonly StepShape[] | undefined;
 };
+
+/** Ce que la validation d'étapes regarde : un libellé et un délai, sans identité. */
+export type StepShape = {
+  readonly label: string;
+  readonly delayMinutes: number;
+};
+
+/** La première règle d'étapes violée, `undefined` si la liste est valide. */
+function stepIssue(
+  steps: readonly StepShape[] | undefined,
+  kind: TaskKind,
+): TaskRuleFailure | undefined {
+  if (!steps || steps.length === 0) return undefined;
+  if (kind === "once") return "steps_on_once";
+  if (steps.length < STEP_MIN || steps.length > STEP_MAX) return "step_count_invalid";
+  const label = steps.find((step) => {
+    const trimmed = step.label.trim();
+    return graphemeCount(trimmed) === 0 || graphemeCount(trimmed) > STEP_LABEL_MAX;
+  });
+  if (label) return "invalid_step_label";
+  const delay = steps.find(
+    (step) =>
+      !Number.isInteger(step.delayMinutes) ||
+      step.delayMinutes < 0 ||
+      step.delayMinutes > STEP_DELAY_MAX_MINUTES,
+  );
+  return delay ? "invalid_step_delay" : undefined;
+}
 
 /** La première règle de rythme violée pour cette forme, `undefined` si elle est valide. */
 export function taskRuleIssue(task: TaskShape): TaskRuleFailure | undefined {
+  const steps = stepIssue(task.steps, task.kind);
+  if (steps) return steps;
   if (task.kind === "once") {
     return task.schedule || task.maxDelayDays !== undefined ? "routine_rule_on_once" : undefined;
   }
@@ -272,6 +341,7 @@ export type TaskDraft = {
   readonly schedule?: Schedule | undefined;
   readonly maxDelayDays?: number | undefined;
   readonly dueDate?: Temporal.PlainDate | undefined;
+  readonly steps?: readonly StepShape[] | undefined;
   readonly weights: Weights;
 };
 
@@ -668,6 +738,433 @@ export function canCancelCompletion(
   return sameDay(localDay(completion.completedAt, timeZone), localDay(now, timeZone));
 }
 
+// ── Routines séquentielles : étapes, cycle et coches (ADR 0015, spec §4.3) ────
+
+const byPosition = (steps: readonly TaskStep[]): readonly TaskStep[] =>
+  [...steps].toSorted((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+
+const latestInstant = (checks: readonly StepCheck[]): Temporal.Instant =>
+  checks.reduce(
+    (max, check) => (Temporal.Instant.compare(check.checkedAt, max) > 0 ? check.checkedAt : max),
+    checks[0]?.checkedAt ?? Temporal.Instant.fromEpochMilliseconds(0),
+  );
+
+const earliestInstant = (checks: readonly StepCheck[]): Temporal.Instant =>
+  checks.reduce(
+    (min, check) => (Temporal.Instant.compare(check.checkedAt, min) < 0 ? check.checkedAt : min),
+    checks[0]?.checkedAt ?? Temporal.Instant.fromEpochMilliseconds(0),
+  );
+
+const activeChecksOf = (checks: readonly StepCheck[]): readonly StepCheck[] =>
+  checks.filter((check) => check.uncheckedAt === undefined);
+
+/** Le dernier cycle d'une routine, validé ou non ; `undefined` tant qu'aucune étape n'est cochée. */
+export type StepCycle = {
+  readonly id: string;
+  readonly checks: readonly StepCheck[];
+  readonly activeChecks: readonly StepCheck[];
+  readonly done: number;
+  readonly total: number;
+  readonly currentStep?: TaskStep | undefined;
+  readonly completed: boolean;
+  readonly completion?: Completion | undefined;
+  readonly startedAt: Temporal.Instant;
+};
+
+/**
+ * Le cycle le plus récent : un cycle validé reste lisible (fiche tâche), un nouveau cycle ne
+ * commence qu'à la prochaine coche. Les coches d'étapes retirées sont ignorées.
+ */
+export function stepCycle(
+  steps: readonly TaskStep[],
+  checks: readonly StepCheck[],
+  completions: readonly Completion[],
+): StepCycle | undefined {
+  const ordered = byPosition(steps);
+  if (ordered.length === 0) return undefined;
+  const known = new Set(ordered.map((step) => step.id));
+  const own = checks.filter((check) => known.has(check.stepId));
+  if (own.length === 0) return undefined;
+  const cycles = new Map<string, StepCheck[]>();
+  for (const check of own) {
+    const entries = cycles.get(check.cycleId) ?? [];
+    entries.push(check);
+    cycles.set(check.cycleId, entries);
+  }
+  const latest = [...cycles.entries()]
+    .toSorted(
+      ([idA, a], [idB, b]) =>
+        Temporal.Instant.compare(latestInstant(a), latestInstant(b)) || idA.localeCompare(idB),
+    )
+    .at(-1);
+  if (!latest) return undefined;
+  const [id, entries] = latest;
+  const activeChecks = activeChecksOf(entries);
+  const doneIds = new Set(activeChecks.map((check) => check.stepId));
+  const completion = completions
+    .filter((entry) => entry.cycleId === id && entry.cancelledAt === undefined)
+    .toSorted(
+      (a, b) => Temporal.Instant.compare(a.completedAt, b.completedAt) || a.id.localeCompare(b.id),
+    )
+    .at(-1);
+  const done = ordered.filter((step) => doneIds.has(step.id)).length;
+  return {
+    id,
+    checks: entries,
+    activeChecks,
+    done,
+    total: ordered.length,
+    ...(ordered.find((step) => !doneIds.has(step.id)) === undefined
+      ? {}
+      : { currentStep: ordered.find((step) => !doneIds.has(step.id)) }),
+    completed: completion !== undefined,
+    ...(completion === undefined ? {} : { completion }),
+    startedAt: earliestInstant(entries),
+  };
+}
+
+const humanMinutes = (minutes: number): string => {
+  const total = Math.max(0, Math.floor(minutes));
+  if (total < 60) return `${total} min`;
+  const hours = Math.floor(total / 60);
+  if (hours < 24) {
+    const rest = total % 60;
+    return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+  }
+  const days = Math.floor(hours / 24);
+  const rest = hours % 24;
+  return rest === 0 ? `${days} j` : `${days} j ${rest} h`;
+};
+
+/** Délai d'étape en clair : « dans la foulée », « 30 min », « 2 h », « 1 j ». */
+export function describeStepDelay(minutes: number): string {
+  return minutes === 0 ? "dans la foulée" : humanMinutes(minutes);
+}
+
+/** L'étape en cours, son délai écoulé et la raison lisible affichée dans Aujourd'hui. */
+export type StepProgress = {
+  readonly total: number;
+  readonly done: number;
+  readonly cycleId?: string | undefined;
+  readonly cycleActive: boolean;
+  readonly isComplete: boolean;
+  readonly currentStep?: TaskStep | undefined;
+  readonly isLate: boolean;
+  readonly dueAt?: Temporal.Instant | undefined;
+  readonly previousCheckedAt?: Temporal.Instant | undefined;
+  readonly reason?: string | undefined;
+};
+
+function latestCheckFor(cycle: StepCycle | undefined, stepId: string): StepCheck | undefined {
+  return cycle
+    ? activeChecksOf(cycle.checks).findLast((check) => check.stepId === stepId)
+    : undefined;
+}
+
+const dueAtOf = (
+  step: TaskStep,
+  previousCheck: StepCheck | undefined,
+): Temporal.Instant | undefined =>
+  previousCheck && step.delayMinutes > 0
+    ? previousCheck.checkedAt.add({ minutes: step.delayMinutes })
+    : undefined;
+
+function stepReasonOf(
+  step: TaskStep,
+  previousCheck: StepCheck | undefined,
+  dueAt: Temporal.Instant | undefined,
+  now: Temporal.Instant,
+): string {
+  const label = `« ${step.label} »`;
+  if (dueAt && Temporal.Instant.compare(now, dueAt) > 0) {
+    return `${label} · en retard depuis ${humanMinutes(now.since(dueAt, { largestUnit: "minutes" }).minutes)} ⏰`;
+  }
+  if (step.position === 1 || step.delayMinutes === 0 || previousCheck === undefined) {
+    return `${label} · dans la foulée`;
+  }
+  return dueAt
+    ? `${label} · encore ${humanMinutes(now.until(dueAt, { largestUnit: "minutes" }).minutes)}`
+    : `${label} · ${humanMinutes(step.delayMinutes)}`;
+}
+
+function emptyProgress(total: number, done: number, cycle: StepCycle | undefined): StepProgress {
+  return {
+    total,
+    done,
+    cycleActive: false,
+    isComplete: cycle?.completed ?? false,
+    isLate: false,
+    ...(cycle === undefined ? {} : { cycleId: cycle.id }),
+  };
+}
+
+function progressFields(
+  cycle: StepCycle | undefined,
+  dueAt: Temporal.Instant | undefined,
+  previousCheck: StepCheck | undefined,
+): Pick<StepProgress, "cycleId" | "dueAt" | "previousCheckedAt"> {
+  return {
+    ...(cycle === undefined ? {} : { cycleId: cycle.id }),
+    ...(dueAt === undefined ? {} : { dueAt }),
+    ...(previousCheck === undefined ? {} : { previousCheckedAt: previousCheck.checkedAt }),
+  };
+}
+
+const completedOf = (cycle: StepCycle | undefined): boolean => cycle?.completed ?? false;
+
+const currentStepOf = (
+  cycle: StepCycle | undefined,
+  ordered: readonly TaskStep[],
+): TaskStep | undefined => (cycle === undefined ? ordered[0] : cycle.currentStep);
+
+const cycleIsActive = (cycle: StepCycle | undefined, done: number): boolean =>
+  cycle !== undefined && done > 0 && !cycle.completed;
+
+const lateOf = (dueAt: Temporal.Instant | undefined, now: Temporal.Instant): boolean =>
+  dueAt !== undefined && Temporal.Instant.compare(now, dueAt) > 0;
+
+export function stepProgress(
+  steps: readonly TaskStep[],
+  checks: readonly StepCheck[],
+  completions: readonly Completion[],
+  now: Temporal.Instant,
+): StepProgress {
+  const ordered = byPosition(steps);
+  const cycle = stepCycle(ordered, checks, completions);
+  const done = cycle?.done ?? 0;
+  const currentStep = currentStepOf(cycle, ordered);
+  if (!currentStep) return emptyProgress(ordered.length, done, cycle);
+  const previousCheck = latestCheckFor(cycle, ordered[currentStep.position - 2]?.id ?? "");
+  const dueAt = dueAtOf(currentStep, previousCheck);
+  return {
+    total: ordered.length,
+    done,
+    ...progressFields(cycle, dueAt, previousCheck),
+    cycleActive: cycleIsActive(cycle, done),
+    isComplete: completedOf(cycle),
+    currentStep,
+    isLate: lateOf(dueAt, now),
+    reason: stepReasonOf(currentStep, previousCheck, dueAt, now),
+  };
+}
+
+/** La portée « Moi » : pendant un cycle, seul l'owner de l'étape en cours voit la routine. */
+export function taskScopeOwner(
+  task: Pick<Task, "ownerId">,
+  progress: Pick<StepProgress, "cycleActive" | "currentStep">,
+): string {
+  return progress.cycleActive && progress.currentStep ? progress.currentStep.ownerId : task.ownerId;
+}
+
+function withCycleState(base: TaskState, progress: StepProgress): TaskState {
+  return {
+    ...base,
+    isDue: progress.cycleActive ? true : base.isDue,
+    isOverdue: base.isOverdue,
+    section: base.isOverdue ? "late" : progress.cycleActive ? "todo" : base.section,
+    reason: progress.reason ?? base.reason,
+  };
+}
+
+/** Ajoute le cycle d'étapes à un état déjà dérivé (le serveur et le client l'appliquent pareil). */
+function applyStepState(
+  task: Task,
+  base: TaskState,
+  now: Temporal.Instant,
+  {
+    completions,
+    stepChecks,
+  }: {
+    readonly completions: readonly Completion[];
+    readonly stepChecks: readonly StepCheck[];
+  },
+): TaskState {
+  const steps = task.steps ?? [];
+  if (steps.length === 0) return base;
+  const progress = stepProgress(steps, stepChecks, completions, now);
+  if (progress.isComplete) return base;
+  return progress.cycleActive || base.section === "todo" || base.section === "late"
+    ? withCycleState(base, progress)
+    : base;
+}
+
+/** L'état d'une tâche enrichi de son cycle d'étapes. */
+export function taskStateWithSteps(
+  task: Task,
+  now: Temporal.Instant,
+  timeZone: string,
+  names: ReadonlyMap<string, string>,
+  {
+    completions,
+    stepChecks,
+  }: {
+    readonly completions: readonly Completion[];
+    readonly stepChecks: readonly StepCheck[];
+  },
+): TaskState {
+  return applyStepState(task, taskState(task, completions, now, timeZone, names), now, {
+    completions,
+    stepChecks,
+  });
+}
+
+export type StepCheckPlan =
+  | {
+      readonly ok: true;
+      readonly cycleId: string;
+      readonly added: readonly StepCheck[];
+      readonly checks: readonly StepCheck[];
+      readonly completions: readonly Completion[];
+      readonly completesTask: boolean;
+      readonly completion?: Completion | undefined;
+    }
+  | { readonly ok: false; readonly reason: "step_not_found" };
+
+/**
+ * Cocher l'étape `stepId` : crée les coches manquantes de `1` à `k` et, si `k` est la dernière,
+ * la validation du cycle. L'identifiant de la coche cible vient du client ; les autres sont
+ * déterministes, ce qui rend le rejeu sans effet.
+ */
+function plannedChecks(
+  ordered: readonly TaskStep[],
+  target: TaskStep,
+  open: StepCycle | undefined,
+  input: {
+    readonly stepId: string;
+    readonly memberId: string;
+    readonly at: Temporal.Instant;
+    readonly checkId: string;
+  },
+): {
+  readonly cycleId: string;
+  readonly checked: Set<string>;
+  readonly added: readonly StepCheck[];
+} {
+  const cycleId = open?.id ?? input.checkId;
+  const checked = new Set(open?.activeChecks.map((entry) => entry.stepId) ?? []);
+  const added = ordered
+    .filter((step) => step.position <= target.position && !checked.has(step.id))
+    .map((step) => ({
+      id: step.id === target.id ? input.checkId : `${input.checkId}:${step.id}`,
+      cycleId,
+      stepId: step.id,
+      checkedByMemberId: input.memberId,
+      checkedAt: input.at,
+      isHelp: input.memberId !== step.ownerId,
+    }));
+  return { cycleId, checked: new Set([...checked, ...added.map((entry) => entry.stepId)]), added };
+}
+
+function stepCompletionOf(
+  input: {
+    readonly checkId: string;
+    readonly completionId?: string | undefined;
+    readonly memberId: string;
+    readonly at: Temporal.Instant;
+    readonly taskOwnerId?: string | undefined;
+  },
+  cycleId: string,
+): Completion {
+  return {
+    id: input.completionId ?? `${input.checkId}:completion`,
+    householdId: "",
+    taskId: "",
+    completedByMemberId: input.memberId,
+    completedAt: input.at,
+    isHelp: input.taskOwnerId !== undefined && input.memberId !== input.taskOwnerId,
+    cycleId,
+  };
+}
+
+export function checkStep(input: {
+  readonly steps: readonly TaskStep[];
+  readonly checks: readonly StepCheck[];
+  readonly completions: readonly Completion[];
+  readonly stepId: string;
+  readonly memberId: string;
+  readonly at: Temporal.Instant;
+  readonly checkId: string;
+  readonly timeZone: string;
+  readonly today: Temporal.PlainDate;
+  readonly taskOwnerId?: string | undefined;
+  readonly completionId?: string | undefined;
+}): StepCheckPlan {
+  const ordered = byPosition(input.steps);
+  const target = ordered.find((step) => step.id === input.stepId);
+  if (!target) return { ok: false, reason: "step_not_found" };
+  const cycle = stepCycle(ordered, input.checks, input.completions);
+  const open = cycle && !cycle.completed && cycle.done > 0 ? cycle : undefined;
+  const planned = plannedChecks(ordered, target, open, input);
+  const completesTask = ordered.every((step) => planned.checked.has(step.id));
+  const completion = completesTask ? stepCompletionOf(input, planned.cycleId) : undefined;
+  return {
+    ok: true,
+    cycleId: planned.cycleId,
+    added: planned.added,
+    checks: [...input.checks, ...planned.added],
+    completions: completion ? [...input.completions, completion] : input.completions,
+    completesTask,
+    ...(completion === undefined ? {} : { completion }),
+  };
+}
+
+/** Décocher l'étape `k` : marque non cochées `k..n` du dernier cycle (sans toucher aux précédentes). */
+export function uncheckStep(
+  checks: readonly StepCheck[],
+  steps: readonly TaskStep[],
+  stepId: string,
+  memberId: string,
+  at: Temporal.Instant,
+): readonly StepCheck[] {
+  const ordered = byPosition(steps);
+  const target = ordered.find((step) => step.id === stepId);
+  const cycle = stepCycle(ordered, checks, []);
+  if (!target || !cycle) return checks;
+  return checks.map((check) => {
+    if (check.cycleId !== cycle.id || check.uncheckedAt !== undefined) return check;
+    const step = ordered.find((entry) => entry.id === check.stepId);
+    if (!step || step.position < target.position) return check;
+    return { ...check, uncheckedAt: at, uncheckedByMemberId: memberId };
+  });
+}
+
+export type StepUncheckPlan =
+  | {
+      readonly ok: true;
+      readonly checks: readonly StepCheck[];
+      readonly cycleId: string;
+      readonly cancelsCompletion?: Completion | undefined;
+    }
+  | { readonly ok: false; readonly reason: "step_not_found" | "completion_not_today" };
+
+/** Décocher en cascade, en refusant d'annuler la validation d'un jour passé (409). */
+export function planStepUncheck(input: {
+  readonly steps: readonly TaskStep[];
+  readonly checks: readonly StepCheck[];
+  readonly completions: readonly Completion[];
+  readonly stepId: string;
+  readonly memberId: string;
+  readonly at: Temporal.Instant;
+  readonly timeZone: string;
+  readonly today: Temporal.PlainDate;
+}): StepUncheckPlan {
+  const ordered = byPosition(input.steps);
+  if (!ordered.some((step) => step.id === input.stepId)) {
+    return { ok: false, reason: "step_not_found" };
+  }
+  const cycle = stepCycle(ordered, input.checks, input.completions);
+  const completion = cycle?.completion;
+  if (completion && !sameDay(localDay(completion.completedAt, input.timeZone), input.today)) {
+    return { ok: false, reason: "completion_not_today" };
+  }
+  return {
+    ok: true,
+    cycleId: cycle?.id ?? "",
+    checks: uncheckStep(input.checks, ordered, input.stepId, input.memberId, input.at),
+    ...(completion === undefined ? {} : { cancelsCompletion: completion }),
+  };
+}
+
 // ── Onglet Tâches et fiche tâche ─────────────────────────────────────────────
 
 /** Nombre d'entrées d'activité montrées par la fiche tâche (les plus récentes). */
@@ -778,8 +1275,17 @@ export type NewTask = {
   readonly scheduleEffectiveFrom?: Temporal.PlainDate | undefined;
   readonly maxDelayDays?: number | undefined;
   readonly dueDate?: Temporal.PlainDate | undefined;
+  readonly steps?: readonly StepDraft[] | undefined;
   readonly trigger: Trigger;
   readonly weights: Weights;
+};
+
+/** Une étape telle que saisie : l'identité et la position sont attribuées par le serveur. */
+export type StepDraft = {
+  readonly id?: string | undefined;
+  readonly label: string;
+  readonly ownerId: string;
+  readonly delayMinutes?: number | undefined;
 };
 
 // ── Contrat JSON (ADR 0015) ───────────────────────────────────────────────────
@@ -791,8 +1297,38 @@ export type CompletionView = {
   readonly completedByMemberId: string;
   readonly completedAt: string;
   readonly isHelp: boolean;
+  readonly cycleId: string | null;
   readonly cancelledAt: string | null;
   readonly cancelledByMemberId: string | null;
+};
+
+export type StepView = {
+  readonly id: string;
+  readonly position: number;
+  readonly label: string;
+  readonly ownerId: string;
+  readonly delayMinutes: number;
+};
+
+export type StepCheckView = {
+  readonly id: string;
+  readonly cycleId: string;
+  readonly stepId: string;
+  readonly checkedByMemberId: string;
+  readonly checkedAt: string;
+  readonly isHelp: boolean;
+  readonly uncheckedAt: string | null;
+  readonly uncheckedByMemberId: string | null;
+};
+
+/** Résumé du dernier cycle, prêt à afficher (anneau `k/n`, étape en cours, retard). */
+export type TaskCycleView = {
+  readonly id: string;
+  readonly done: number;
+  readonly total: number;
+  readonly currentStepId: string | null;
+  readonly isLate: boolean;
+  readonly completed: boolean;
 };
 
 export type TaskStateView = {
@@ -821,6 +1357,10 @@ export type TaskView = {
   readonly maxDelayDays: number | null;
   readonly dueDate: string | null;
   readonly notes: string | null;
+  readonly steps: readonly StepView[];
+  /** Coches du dernier cycle, annulées comprises (pour la fiche et l'anneau). */
+  readonly stepChecks: readonly StepCheckView[];
+  readonly cycle: TaskCycleView | null;
   readonly createdAt: string;
   /** Dernière validation non annulée, quel que soit son âge. */
   readonly lastCompletion: CompletionView | null;
@@ -842,6 +1382,8 @@ export type TaskMemberView = {
 };
 
 export type TasksPayload = {
+  /** Instant courant, pour calculer les délais d'étape sans lire l'horloge du navigateur. */
+  readonly now: string;
   /** Jour courant dans le fuseau du foyer (`AAAA-MM-JJ`). */
   readonly today: string;
   /** « Mardi 24 novembre », prêt à afficher. */
@@ -863,6 +1405,9 @@ export type ActivityEntryView = {
   readonly cancelledBy: TaskMemberView | null;
   /** Validation non annulée du jour du foyer : la fiche propose « Annuler ». */
   readonly cancellable: boolean;
+  /** Entrée d'étape : libellé de l'étape et geste (coche ou décoche). */
+  readonly stepLabel?: string | undefined;
+  readonly action?: "checked" | "unchecked" | undefined;
 };
 
 /** `GET /api/tasks/:id/activity` : les dernières entrées, de la plus récente à la plus ancienne. */
@@ -881,6 +1426,7 @@ export function completionFromView(view: CompletionView): Completion {
     completedByMemberId: view.completedByMemberId,
     completedAt: Temporal.Instant.from(view.completedAt),
     isHelp: view.isHelp,
+    ...(view.cycleId ? { cycleId: view.cycleId } : {}),
     ...(view.cancelledAt ? { cancelledAt: Temporal.Instant.from(view.cancelledAt) } : {}),
     ...(view.cancelledByMemberId ? { cancelledByMemberId: view.cancelledByMemberId } : {}),
   };
@@ -900,33 +1446,58 @@ export function taskFromView(view: TaskView): Task {
     ...(view.maxDelayDays === null ? {} : { maxDelayDays: view.maxDelayDays }),
     ...(view.dueDate === null ? {} : { dueDate: Temporal.PlainDate.from(view.dueDate) }),
     ...(view.notes === null ? {} : { notes: view.notes }),
+    ...(view.steps.length === 0 ? {} : { steps: view.steps }),
     trigger: view.trigger,
     weights: view.weights,
     createdAt: Temporal.Instant.from(view.createdAt),
   };
 }
 
-/** Raccourci client : calcule l'état d'un `TaskView` reçu de `GET /api/tasks`. */
+export function stepCheckFromView(view: StepCheckView): StepCheck {
+  return {
+    id: view.id,
+    cycleId: view.cycleId,
+    stepId: view.stepId,
+    checkedByMemberId: view.checkedByMemberId,
+    checkedAt: Temporal.Instant.from(view.checkedAt),
+    isHelp: view.isHelp,
+    ...(view.uncheckedAt ? { uncheckedAt: Temporal.Instant.from(view.uncheckedAt) } : {}),
+    ...(view.uncheckedByMemberId ? { uncheckedByMemberId: view.uncheckedByMemberId } : {}),
+  };
+}
+
+/**
+ * Raccourci client : calcule l'état d'un `TaskView` reçu de `GET /api/tasks`, cycle d'étapes
+ * compris (mêmes fonctions pures que le serveur).
+ */
 export function taskStateFromView(
   view: TaskView,
   today: Temporal.PlainDate,
   timeZone: string,
   names: ReadonlyMap<string, string>,
+  now?: Temporal.Instant,
 ): TaskState {
-  return taskStateFromWindow(
-    taskFromView(view),
-    {
-      lastCompletion: view.lastCompletion ? completionFromView(view.lastCompletion) : undefined,
-      todayCompletions: view.todayCompletions.map(completionFromView),
-      priorCoveredThrough:
-        view.priorCoveredThrough === null
-          ? undefined
-          : Temporal.PlainDate.from(view.priorCoveredThrough),
-    },
-    today,
-    timeZone,
-    names,
-  );
+  const task = taskFromView(view);
+  const window = {
+    lastCompletion: view.lastCompletion ? completionFromView(view.lastCompletion) : undefined,
+    todayCompletions: view.todayCompletions.map(completionFromView),
+    priorCoveredThrough:
+      view.priorCoveredThrough === null
+        ? undefined
+        : Temporal.PlainDate.from(view.priorCoveredThrough),
+  };
+  const at =
+    now ??
+    today
+      .toZonedDateTime({ timeZone, plainTime: Temporal.PlainTime.from({ hour: 12 }) })
+      .toInstant();
+  return applyStepState(task, taskStateFromWindow(task, window, today, timeZone, names), at, {
+    completions: [
+      ...(window.lastCompletion ? [window.lastCompletion] : []),
+      ...window.todayCompletions,
+    ],
+    stepChecks: view.stepChecks.map(stepCheckFromView),
+  });
 }
 
 /** `POST /api/tasks/:id/complete` : identifiant de validation généré par le client. */
@@ -966,6 +1537,18 @@ export const WeightsInput = z
   .object({ execution: z.number().int(), thinking: z.number().int() })
   .strict();
 
+/** Une étape du formulaire : la position vient de l'ordre du tableau. */
+export const StepInput = z
+  .object({
+    id: z.string().min(1).optional(),
+    label: z.string(),
+    ownerId: z.string().min(1),
+    delayMinutes: z.number().int().optional(),
+  })
+  .strict();
+
+export type StepInput = z.infer<typeof StepInput>;
+
 /** Corps de `POST /api/tasks` : le serveur applique les défauts (owner = créateur, 2/2, manuel). */
 export const NewTaskInput = z
   .object({
@@ -980,6 +1563,7 @@ export const NewTaskInput = z
     dueDate: plainDateInput.nullish(),
     trigger: z.enum(["auto", "manual"]).optional(),
     weights: WeightsInput.optional(),
+    steps: z.array(StepInput).optional(),
   })
   .strict();
 
@@ -999,6 +1583,7 @@ export const TaskPatchInput = z
     dueDate: plainDateInput.nullish(),
     trigger: z.enum(["auto", "manual"]).optional(),
     weights: WeightsInput.optional(),
+    steps: z.array(StepInput).nullish(),
   })
   .strict();
 

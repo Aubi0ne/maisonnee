@@ -43,6 +43,13 @@
       "when": 1796231317053,
       "tag": "0005_far_shockwave",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796247115753,
+      "tag": "0006_gray_la_nuit",
+      "breakpoints": true
     }
   ]
 }

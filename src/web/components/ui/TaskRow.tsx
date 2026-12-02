@@ -4,6 +4,7 @@ import { cn } from "../../lib/cn";
 import { Avatar, type MemberTint } from "./Avatar";
 import { Badge } from "./Badge";
 import { ICON_STROKE_WIDTH } from "./icon";
+import { StepRing } from "./StepRing";
 import { useReducedMotionPreference } from "./motion";
 
 /** Distance (px) d'un glissement qui vaut une validation. */
@@ -45,6 +46,8 @@ export type TaskRowProps = {
         readonly emoji?: string | undefined;
       }
     | undefined;
+  /** Routine séquentielle : l'anneau remplace la case ronde (k/n). */
+  stepRing?: { readonly done: number; readonly total: number; readonly late: boolean } | undefined;
   /** Validation déjà faite aujourd'hui : la ligne se tape pour annuler. */
   done?: boolean | undefined;
   /** Due depuis un jour antérieur : mise en évidence discrète, jamais culpabilisante. */
@@ -101,7 +104,18 @@ function RowBody({
   );
 }
 
-function Circle({ done, overdue }: { done: boolean; overdue: boolean }) {
+function Circle({
+  done,
+  overdue,
+  stepRing,
+}: {
+  done: boolean;
+  overdue: boolean;
+  stepRing?: TaskRowProps["stepRing"];
+}) {
+  if (stepRing) {
+    return <StepRing done={stepRing.done} total={stepRing.total} late={stepRing.late} />;
+  }
   return (
     <span
       aria-hidden="true"
@@ -160,6 +174,7 @@ function SwipeRow({
   onAction,
   openLabel,
   onOpen,
+  stepRing,
 }: TaskRowProps & { onAction: () => void; done: boolean; overdue: boolean }) {
   const reduced = useReducedMotionPreference();
   const [drag, setDrag] = useState(0);
@@ -242,7 +257,7 @@ function SwipeRow({
             onClick={tap(onAction)}
             className="flex size-11 shrink-0 items-center justify-center rounded-full"
           >
-            <Circle done={done} overdue={overdue} />
+            <Circle done={done} overdue={overdue} stepRing={stepRing} />
           </button>
           <button
             type="button"
@@ -261,7 +276,7 @@ function SwipeRow({
           {...gesture}
           className={cn(ROW_CLASS, slide)}
         >
-          <Circle done={done} overdue={overdue} />
+          <Circle done={done} overdue={overdue} stepRing={stepRing} />
           <RowBody {...body} />
         </button>
       )}

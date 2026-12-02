@@ -2,15 +2,30 @@
  * Stockage des tâches (ADR 0013, 0015) : la règle et les validations immuables, jamais l'état
  * dérivé. Les jours sont des `AAAA-MM-JJ` du fuseau du foyer, les instants de l'ISO UTC.
  */
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
-import type { Completion, Schedule, Task, Weekday, Weight } from "../../../../tasks";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import type {
+  Completion,
+  Schedule,
+  StepCheck,
+  Task,
+  TaskStep,
+  Weekday,
+  Weight,
+} from "../../../../tasks";
 import type { Db } from "../database";
-import { taskCompletions, tasks } from "../schema";
+import { taskCompletions, taskStepChecks, taskSteps, tasks } from "../schema";
 
 type TaskRow = typeof tasks.$inferSelect;
 type CompletionRow = typeof taskCompletions.$inferSelect;
+type StepRow = typeof taskSteps.$inferSelect;
+type StepCheckRow = typeof taskStepChecks.$inferSelect;
 
 export type StoredCompletionInput = Completion & { readonly householdId: string };
+export type StoredStep = TaskStep & { readonly householdId: string; readonly taskId: string };
+export type StoredStepCheck = StepCheck & {
+  readonly householdId: string;
+  readonly taskId: string;
+};
 
 export type AddedTaskCompletion =
   | { readonly ok: true; readonly completion: Completion }
@@ -44,6 +59,31 @@ export type TasksSection = {
   readonly restoreTask: (taskId: string) => Task | undefined;
   /** Les `limit` validations les plus récentes d'une tâche, annulées comprises. */
   readonly listTaskActivity: (taskId: string, limit: number) => readonly Completion[];
+  /** Les étapes de toutes les tâches du foyer, dans l'ordre des positions. */
+  readonly listTaskSteps: (householdId: string) => readonly StoredStep[];
+  readonly listTaskStepsByTask: (taskId: string) => readonly StoredStep[];
+  /** Remplace les étapes d'une tâche (liste vide = routine simple). */
+  readonly setTaskSteps: (taskId: string, householdId: string, steps: readonly TaskStep[]) => void;
+  /** Les coches d'étapes du foyer, annulées comprises (ADR 0015 : jamais de troncature). */
+  readonly listTaskStepChecks: (householdId: string) => readonly StoredStepCheck[];
+  readonly listTaskStepChecksByTask: (taskId: string) => readonly StoredStepCheck[];
+  readonly findTaskStepCheck: (checkId: string) => StoredStepCheck | undefined;
+  /** Ajoute une coche ; un identifiant client déjà présent est rendu tel quel (idempotence). */
+  readonly addTaskStepCheck: (input: StoredStepCheck) => StoredStepCheck;
+  /** Décoche `stepIds` d'un cycle ; seules les coches encore actives changent. */
+  readonly uncheckTaskStepChecks: (input: {
+    readonly taskId: string;
+    readonly cycleId: string;
+    readonly stepIds: readonly string[];
+    readonly uncheckedAt: Temporal.Instant;
+    readonly uncheckedByMemberId: string;
+  }) => void;
+  /** Remet le cycle en cours à zéro (édition des étapes). */
+  readonly resetTaskStepChecks: (
+    taskId: string,
+    uncheckedAt: Temporal.Instant,
+    uncheckedByMemberId: string,
+  ) => void;
 };
 
 const instantOrUndefined = (value: string | null) =>
@@ -123,8 +163,32 @@ const toStoredCompletion = (row: CompletionRow): Completion => ({
   completedByMemberId: row.completedByMemberId,
   completedAt: Temporal.Instant.from(row.completedAt),
   isHelp: row.isHelp,
+  ...(row.cycleId === null ? {} : { cycleId: row.cycleId }),
   ...(row.cancelledAt === null ? {} : { cancelledAt: Temporal.Instant.from(row.cancelledAt) }),
   ...(row.cancelledByMemberId === null ? {} : { cancelledByMemberId: row.cancelledByMemberId }),
+});
+
+const toStoredStep = (row: StepRow): StoredStep => ({
+  id: row.id,
+  householdId: row.householdId,
+  taskId: row.taskId,
+  position: row.position,
+  label: row.label,
+  ownerId: row.ownerId,
+  delayMinutes: row.delayMinutes,
+});
+
+const toStoredStepCheck = (row: StepCheckRow): StoredStepCheck => ({
+  id: row.id,
+  householdId: row.householdId,
+  taskId: row.taskId,
+  cycleId: row.cycleId,
+  stepId: row.stepId,
+  checkedByMemberId: row.checkedByMemberId,
+  checkedAt: Temporal.Instant.from(row.checkedAt),
+  isHelp: row.isHelp,
+  ...(row.uncheckedAt === null ? {} : { uncheckedAt: Temporal.Instant.from(row.uncheckedAt) }),
+  ...(row.uncheckedByMemberId === null ? {} : { uncheckedByMemberId: row.uncheckedByMemberId }),
 });
 
 export function tasksSection(db: Db): TasksSection {
@@ -180,6 +244,7 @@ export function tasksSection(db: Db): TasksSection {
           completedByMemberId: input.completedByMemberId,
           completedAt: input.completedAt.toString(),
           isHelp: input.isHelp,
+          cycleId: input.cycleId ?? null,
           cancelledAt: input.cancelledAt?.toString() ?? null,
           cancelledByMemberId: input.cancelledByMemberId ?? null,
         })
@@ -241,5 +306,121 @@ export function tasksSection(db: Db): TasksSection {
         .limit(limit)
         .all()
         .map(toStoredCompletion),
+
+    listTaskSteps: (householdId) =>
+      db
+        .select()
+        .from(taskSteps)
+        .where(eq(taskSteps.householdId, householdId))
+        .orderBy(asc(taskSteps.taskId), asc(taskSteps.position))
+        .all()
+        .map(toStoredStep),
+
+    listTaskStepsByTask: (taskId) =>
+      db
+        .select()
+        .from(taskSteps)
+        .where(eq(taskSteps.taskId, taskId))
+        .orderBy(asc(taskSteps.position))
+        .all()
+        .map(toStoredStep),
+
+    setTaskSteps: (taskId, householdId, steps) =>
+      db.transaction((tx) => {
+        tx.delete(taskSteps).where(eq(taskSteps.taskId, taskId)).run();
+        if (steps.length === 0) return;
+        tx.insert(taskSteps)
+          .values(
+            steps.map((step) => ({
+              id: step.id,
+              householdId,
+              taskId,
+              position: step.position,
+              label: step.label,
+              ownerId: step.ownerId,
+              delayMinutes: step.delayMinutes,
+            })),
+          )
+          .run();
+      }),
+
+    listTaskStepChecks: (householdId) =>
+      db
+        .select()
+        .from(taskStepChecks)
+        .where(eq(taskStepChecks.householdId, householdId))
+        .orderBy(asc(taskStepChecks.checkedAt), asc(taskStepChecks.id))
+        .all()
+        .map(toStoredStepCheck),
+
+    listTaskStepChecksByTask: (taskId) =>
+      db
+        .select()
+        .from(taskStepChecks)
+        .where(eq(taskStepChecks.taskId, taskId))
+        .orderBy(asc(taskStepChecks.checkedAt), asc(taskStepChecks.id))
+        .all()
+        .map(toStoredStepCheck),
+
+    findTaskStepCheck: (checkId) => {
+      const row = db.select().from(taskStepChecks).where(eq(taskStepChecks.id, checkId)).get();
+      return row ? toStoredStepCheck(row) : undefined;
+    },
+
+    addTaskStepCheck: (input) => {
+      const inserted = db
+        .insert(taskStepChecks)
+        .values({
+          id: input.id,
+          householdId: input.householdId,
+          taskId: input.taskId,
+          cycleId: input.cycleId,
+          stepId: input.stepId,
+          checkedByMemberId: input.checkedByMemberId,
+          checkedAt: input.checkedAt.toString(),
+          isHelp: input.isHelp,
+          uncheckedAt: input.uncheckedAt?.toString() ?? null,
+          uncheckedByMemberId: input.uncheckedByMemberId ?? null,
+        })
+        .onConflictDoNothing({ target: taskStepChecks.id })
+        .returning()
+        .get();
+      if (inserted) return toStoredStepCheck(inserted);
+      const existing = db
+        .select()
+        .from(taskStepChecks)
+        .where(eq(taskStepChecks.id, input.id))
+        .get();
+      if (!existing) throw new Error(`Coche introuvable après conflit : ${input.id}`);
+      return toStoredStepCheck(existing);
+    },
+
+    uncheckTaskStepChecks: ({ taskId, cycleId, stepIds, uncheckedAt, uncheckedByMemberId }) => {
+      if (stepIds.length === 0) return;
+      db.update(taskStepChecks)
+        .set({
+          uncheckedAt: uncheckedAt.toString(),
+          uncheckedByMemberId,
+        })
+        .where(
+          and(
+            eq(taskStepChecks.taskId, taskId),
+            eq(taskStepChecks.cycleId, cycleId),
+            isNull(taskStepChecks.uncheckedAt),
+            inArray(taskStepChecks.stepId, [...stepIds]),
+          ),
+        )
+        .run();
+    },
+
+    resetTaskStepChecks: (taskId, uncheckedAt, uncheckedByMemberId) => {
+      db.update(taskStepChecks)
+        .set({
+          uncheckedAt: uncheckedAt.toString(),
+          uncheckedByMemberId,
+        })
+        .where(and(eq(taskStepChecks.taskId, taskId), isNull(taskStepChecks.uncheckedAt)))
+        .run();
+    },
   };
 }

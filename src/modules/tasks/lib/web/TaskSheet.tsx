@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Check } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Avatar } from "../../../../web/components/ui/Avatar";
 import { Button } from "../../../../web/components/ui/Button";
@@ -13,10 +14,12 @@ import {
   describeDelay,
   describeDueDate,
   describeSchedule,
+  describeStepDelay,
   formatActivityTime,
   taskStateFromView,
   type ActivityEntryView,
   type TaskMemberView,
+  type StepView,
   type TasksPayload,
   type TaskView,
 } from "../../index";
@@ -107,8 +110,24 @@ function TaskSheetContent({ payload, task, onDeleted }: ContentProps) {
       if (!outcome.ok) toast({ message: fr.today.cancelFailed });
     });
 
+  const currentStep =
+    task.steps.find((step) => step.id === task.cycle?.currentStepId) ?? task.steps[0];
+  const lastStep = task.steps.at(-1);
+
   const complete = () =>
     run(async () => {
+      if (currentStep) {
+        const outcome = await actions.checkStep(task.id, currentStep.id);
+        if (!outcome.ok) {
+          toast({ message: text.stepCheckFailed });
+          return;
+        }
+        toast({
+          message: fr.today.stepChecked(task.title, currentStep.label),
+          action: { onAction: () => void actions.uncheckStep(task.id, currentStep.id) },
+        });
+        return;
+      }
       const outcome = await actions.complete(task.id);
       if (!outcome.ok) {
         toast({ message: fr.today.completeFailed });
@@ -172,6 +191,25 @@ function TaskSheetContent({ payload, task, onDeleted }: ContentProps) {
           </ListRow>
         </ListSection>
       ) : null}
+      {task.steps.length > 0 ? (
+        <StepsSection
+          payload={payload}
+          task={task}
+          state={state}
+          today={today}
+          busy={busy}
+          onToggle={(step, checked) =>
+            void run(async () => {
+              const outcome = checked
+                ? await actions.uncheckStep(task.id, step.id)
+                : await actions.checkStep(task.id, step.id);
+              if (!outcome.ok) {
+                toast({ message: checked ? text.stepUncheckFailed : text.stepCheckFailed });
+              }
+            })
+          }
+        />
+      ) : null}
       <RuleSection task={task} today={today} />
       <ActivitySection taskId={task.id} busy={busy} onCancel={(id) => void cancel(id)} />
 
@@ -180,7 +218,13 @@ function TaskSheetContent({ payload, task, onDeleted }: ContentProps) {
           <Button
             variant="secondary"
             loading={busy}
-            onClick={() => void cancel(todayCompletion.id)}
+            onClick={() =>
+              void run(async () => {
+                if (!lastStep) return void cancel(todayCompletion.id);
+                const outcome = await actions.uncheckStep(task.id, lastStep.id);
+                if (!outcome.ok) toast({ message: text.stepUncheckFailed });
+              })
+            }
           >
             {text.cancelToday}
           </Button>
@@ -203,6 +247,146 @@ function TaskSheetContent({ payload, task, onDeleted }: ContentProps) {
         onConfirm={() => void remove()}
       />
     </div>
+  );
+}
+
+const stepCircleClass = (checked: boolean, current: boolean, late: boolean): string => {
+  if (checked) return "border-done bg-done text-on-accent";
+  return current && late ? "border-late" : "border-label-2";
+};
+
+const stepLabelClass = (checked: boolean, current: boolean): string =>
+  cn(
+    "block text-subhead break-words",
+    checked ? "font-medium text-label-2 line-through decoration-label-3" : "text-label",
+    current && !checked ? "font-semibold" : "",
+  );
+
+const stepMetaClass = (current: boolean, late: boolean, checked: boolean): string =>
+  cn(
+    "block text-footnote break-words tabular-nums",
+    current && late && !checked ? "text-late" : "text-label-2",
+  );
+
+function stepMeta(
+  step: StepView,
+  active: TaskView["stepChecks"][number] | undefined,
+  previous: StepView | undefined,
+  current: boolean,
+  stateReason: string,
+  today: Temporal.PlainDate,
+  timeZone: string,
+): string {
+  if (active) {
+    return text.stepDoneAt(
+      formatActivityTime(Temporal.Instant.from(active.checkedAt), today, timeZone),
+    );
+  }
+  if (current) return stateReason;
+  return previous
+    ? text.stepAfter(previous.label, describeStepDelay(step.delayMinutes))
+    : text.stepFirst;
+}
+
+function StepRow({
+  step,
+  active,
+  previous,
+  current,
+  late,
+  stateReason,
+  owner,
+  today,
+  timeZone,
+  busy,
+  onToggle,
+}: {
+  step: StepView;
+  active: TaskView["stepChecks"][number] | undefined;
+  previous: StepView | undefined;
+  current: boolean;
+  late: boolean;
+  stateReason: string;
+  owner: TaskMemberView | undefined;
+  today: Temporal.PlainDate;
+  timeZone: string;
+  busy: boolean;
+  onToggle: (step: StepView, checked: boolean) => void;
+}) {
+  const checked = active !== undefined;
+  return (
+    <ListRow className="gap-3">
+      <button
+        type="button"
+        aria-label={checked ? text.stepUncheck(step.label) : text.stepCheck(step.label)}
+        aria-pressed={checked}
+        disabled={busy}
+        onClick={() => onToggle(step, checked)}
+        className="flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            "flex size-7 items-center justify-center rounded-full border-2",
+            stepCircleClass(checked, current, late),
+          )}
+        >
+          {checked ? <Check className="size-4" strokeWidth={2} /> : null}
+        </span>
+      </button>
+      <span className="min-w-0 flex-1">
+        <span className={stepLabelClass(checked, current)}>{step.label}</span>
+        <span className={stepMetaClass(current, late, checked)}>
+          {stepMeta(step, active, previous, current, stateReason, today, timeZone)}
+        </span>
+      </span>
+      {owner ? (
+        <Avatar name={owner.name} tint={owner.tint} emoji={owner.avatar ?? undefined} size={24} />
+      ) : null}
+    </ListRow>
+  );
+}
+
+function StepsSection({
+  payload,
+  task,
+  state,
+  today,
+  busy,
+  onToggle,
+}: {
+  payload: TasksPayload;
+  task: TaskView;
+  state: ReturnType<typeof taskStateFromView>;
+  today: Temporal.PlainDate;
+  busy: boolean;
+  onToggle: (step: StepView, checked: boolean) => void;
+}) {
+  const members = new Map(payload.members.map((member) => [member.id, member]));
+  const currentId = task.cycle?.completed ? undefined : task.cycle?.currentStepId;
+  return (
+    <ListSection
+      title={`${text.steps} · ${text.stepCount(task.cycle?.done ?? 0, task.steps.length)}`}
+    >
+      {task.steps.map((step, index) => (
+        <StepRow
+          key={step.id}
+          step={step}
+          active={task.stepChecks.findLast(
+            (check) => check.stepId === step.id && check.uncheckedAt === null,
+          )}
+          previous={task.steps[index - 1]}
+          current={step.id === currentId}
+          late={task.cycle?.isLate ?? false}
+          stateReason={state.reason}
+          owner={members.get(step.ownerId)}
+          today={today}
+          timeZone={payload.timeZone}
+          busy={busy}
+          onToggle={onToggle}
+        />
+      ))}
+    </ListSection>
   );
 }
 
