@@ -2,26 +2,41 @@
 
 Ticket : #33 · Glossaire : Tâche supprimée, Activité, Ancien membre · ADR 0015, 0016.
 
-## Comportement attendu
-- `GET /api/tasks` exclut les tâches supprimées et expose les ponctuelles terminées (validation non
-  annulée) pour la section « Terminées ».
-- `GET /api/tasks/:id/activity` rend les 20 dernières validations de la tâche, de la plus récente à
-  la plus ancienne (coups de main, annulations barrées), avec le membre acteur même retiré du foyer ;
-  seule une validation non annulée du jour du foyer est `cancellable`.
-- `DELETE /api/tasks/:id` pose `deleted_at` (la première suppression fait foi) sans toucher à
-  l'activité ; `POST /api/tasks/:id/restore` le retire. Les deux sont idempotents ; tout membre actif
-  peut les appeler.
-- Onglet Tâches (`/taches`) : recherche par titre insensible à la casse et aux accents, regroupement
-  « Par owner » (défaut) ou « Par statut » (En retard · À faire · À jour), section repliable
-  « Terminées », états chargement / vide / aucun résultat / erreur avec réessai.
-- Fiche tâche (`?fiche=<id>`), ouverte au tap sur le corps d'une ligne d'Aujourd'hui (sans valider)
-  ou de Tâches : détails, règle, poids, activité récente ; Valider ou Annuler la validation du jour,
-  Modifier (`?tache=<id>`, formulaire du ticket #32), Supprimer → confirmation → toast « Annuler »
-  qui restaure la tâche et son historique.
+## Ce que ça fait
 
-## Preuve
-```sh
-bun test src/server/tests/task-activity.test.ts src/modules/tasks/tests/catalog.test.ts
-bun scripts/with-server.ts ./node_modules/.bin/playwright test --project=e2e tasks-management
-```
-Captures : `taches` et `fiche-tache` dans `e2e/screens.ts` (`just shots`).
+Le foyer retrouve toutes ses tâches dans un onglet : il cherche par titre, regroupe par owner ou par
+statut, et déplie les tâches terminées. Un tap sur une ligne ouvre la fiche — détails, règle, poids,
+activité récente, validation ou annulation du jour. Supprimer passe par une confirmation et laisse un
+toast « Annuler » qui restaure la tâche et son historique ; la suppression est douce et idempotente.
+
+## Preuves
+
+| Critère | Commande | Preuve attendue |
+| --- | --- | --- |
+| Les tâches supprimées sont exclues et les ponctuelles terminées exposées | `bun test src/server/tests/task-activity.test.ts` | Les cas `GET /api/tasks` passent |
+| L'activité rend les 20 dernières validations, acteur retiré compris | `bun test src/server/tests/task-activity.test.ts` | Les cas `GET /api/tasks/:id/activity` passent |
+| Suppression et restauration idempotentes, activité préservée | `bun test src/server/tests/task-activity.test.ts` | Les cas `DELETE` / `POST restore` passent |
+| Recherche sans casse ni accents, regroupements et « Terminées » | `bun run e2e` | `e2e/tasks-management.spec.ts` passe (50 tests) |
+| Le catalogue de tâches reste trié et filtré | `bun test src/modules/tasks/tests/catalog.test.ts` | Les propriétés passent |
+| Les deux écrans sont capturés en clair et en sombre | `bun run shots` | `taches-{light,dark}.png` et `fiche-tache-{light,dark}.png` |
+
+## Écrans
+
+- `taches`
+- `fiche-tache`
+
+## Hors périmètre
+
+- Le formulaire de création et d'édition : ticket #32 (la fiche s'y branche via `?tache=<id>`).
+- Les routines séquentielles et les étapes : ticket #34.
+- Rappels, notifications et « Ça urge » : vague 3.
+
+## Risques connus
+
+- Le test de suppression recharge `/taches` : le toggle « Terminées » n'existe qu'une fois les tâches
+  chargées. Corrigé en attendant sa visibilité (10 s) ; à revoir si l'écran gagne un autre état de
+  chargement.
+- L'activité affiche l'acteur même retiré du foyer : la fiche doit continuer à le nommer sans exposer
+  ses passkeys (couvert par `tasks-management.spec.ts`).
+- La fiche est aussi atteignable depuis Aujourd'hui (`?fiche=<id>`) : un changement de la ligne
+  d'Aujourd'hui peut casser l'ouverture de la fiche sans casser `/taches`.
