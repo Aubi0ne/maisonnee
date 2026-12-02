@@ -91,7 +91,8 @@ test("pendant un cycle, la portée Moi suit l'owner de l'étape en cours ; Foyer
   await expect(ring(page, 1, 3)).toBeVisible();
 
   // « Étendre » appartient à Sam : la routine quitte « Moi » mais reste dans « Foyer ».
-  await expect(page.getByText("Lessive de Sam")).toHaveCount(0);
+  const row = page.getByRole("button", { name: fr.taskList.open("Lessive de Sam") });
+  await expect(row).toHaveCount(0);
   await page.getByRole("radio", { name: fr.tabs.household }).click();
-  await expect(page.getByText("Lessive de Sam")).toBeVisible();
+  await expect(row).toBeVisible();
 });
