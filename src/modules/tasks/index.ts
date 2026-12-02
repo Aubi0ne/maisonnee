@@ -307,7 +307,9 @@ function coverage(
 ): Temporal.PlainDate | undefined {
   let frontier = initial;
   for (const entry of active) {
-    frontier = advanceCoverage(task, frontier, localDay(entry.completedAt, timeZone));
+    const day = localDay(entry.completedAt, timeZone);
+    if (compareDays(day, task.scheduleEffectiveFrom) < 0) continue;
+    frontier = advanceCoverage(task, frontier, day);
   }
   return frontier;
 }
@@ -320,9 +322,10 @@ export function coverageBeforeDay(
   timeZone: string,
 ): Temporal.PlainDate | undefined {
   if (task.kind !== "recurring" || !task.schedule) return undefined;
-  const prior = sortCompletions(completions).filter(
-    (entry) => compareDays(localDay(entry.completedAt, timeZone), day) < 0,
-  );
+  const prior = sortCompletions(completions).filter((entry) => {
+    const entryDay = localDay(entry.completedAt, timeZone);
+    return compareDays(entryDay, task.scheduleEffectiveFrom) >= 0 && compareDays(entryDay, day) < 0;
+  });
   return coverage(task, prior, timeZone);
 }
 

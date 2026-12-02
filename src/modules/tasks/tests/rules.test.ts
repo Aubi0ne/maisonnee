@@ -679,3 +679,49 @@ test("la fenêtre dérivée (lastCompletion + todayCompletions + priorCoveredThr
     { numRuns: 150 },
   );
 });
+
+test("les validations antérieures à scheduleEffectiveFrom ne consomment pas les occurrences futures", () => {
+  const effectiveFrom = Temporal.PlainDate.from("2026-11-24");
+  const octCompletions = ["2026-10-06", "2026-10-13", "2026-10-20"].map((value, index) =>
+    completion(Temporal.PlainDate.from(value), 10, { id: `oct-${index}` }),
+  );
+  const weekly = routine({
+    schedule: { kind: "weekdays", weekdays: [2] },
+    startDate: Temporal.PlainDate.from("2026-10-01"),
+    scheduleEffectiveFrom: effectiveFrom,
+  });
+
+  const before = stateOn(weekly, octCompletions, effectiveFrom);
+  expect(before.isDue).toBe(true);
+  expect(before.isOverdue).toBe(false);
+  expect(before.section).toBe("todo");
+  expect(before.nextOccurrence?.toString()).toBe("2026-11-24");
+
+  const prior = coverageBeforeDay(weekly, octCompletions, effectiveFrom, "Europe/Paris");
+  expect(prior).toBeUndefined();
+  expect(
+    taskStateFromWindow(
+      weekly,
+      { lastCompletion: octCompletions.at(-1), todayCompletions: [], priorCoveredThrough: prior },
+      effectiveFrom,
+      "Europe/Paris",
+      NAMES,
+    ),
+  ).toEqual(before);
+
+  const onDay = completion(effectiveFrom, 14, { id: "on-day" });
+  const after = stateOn(weekly, [...octCompletions, onDay], effectiveFrom);
+  expect(after.isDue).toBe(false);
+  expect(after.section).toBe("done");
+  expect(after.nextOccurrence?.toString()).toBe("2026-12-01");
+
+  const interval = routine({
+    schedule: { kind: "interval", days: 7 },
+    startDate: Temporal.PlainDate.from("2026-10-06"),
+    scheduleEffectiveFrom: effectiveFrom,
+  });
+  const intervalState = stateOn(interval, octCompletions, effectiveFrom);
+  expect(intervalState.isDue).toBe(true);
+  expect(intervalState.isOverdue).toBe(false);
+  expect(intervalState.nextOccurrence?.toString()).toBe("2026-11-24");
+});

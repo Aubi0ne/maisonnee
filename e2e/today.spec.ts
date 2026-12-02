@@ -122,3 +122,21 @@ test("un glissement vers la droite valide au-delà du seuil et ignore un swipe c
   await toast.getByRole("button", { name: fr.common.undo }).click();
   await expect(roomba).toBeVisible();
 });
+
+test("Aujourd'hui fonctionne via le polyfill lorsque Temporal est absent du navigateur", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(globalThis, "Temporal");
+  });
+
+  await page.goto("/");
+
+  await expect(page.getByRole("heading", { level: 1, name: fr.today.title })).toBeVisible();
+  await expect(page.getByText("Mardi 24 novembre")).toBeVisible();
+  await expect(page.getByText("Lancer le Roomba")).toBeVisible();
+  expect(await page.evaluate(() => typeof globalThis.Temporal)).toBe("object");
+  expect(errors).toEqual([]);
+});
