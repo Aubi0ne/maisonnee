@@ -29,5 +29,8 @@ function changedFiles(base: string): readonly string[] {
     .filter(Boolean);
 }
 
-const base = process.argv[2] ?? "origin/main";
+const requested = process.argv[2] ?? "origin/main";
+const remote = requested.includes("/") ? requested : `origin/${requested}`;
+const probe = Bun.spawnSync(["git", "rev-parse", "--verify", "--quiet", `${remote}^{commit}`]);
+const base = probe.exitCode === 0 ? remote : requested;
 console.log(renderBlastRadius(classify(changedFiles(base)), gate()));
