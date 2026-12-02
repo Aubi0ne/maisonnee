@@ -168,8 +168,11 @@ export const screens: readonly Screen[] = [
         fr.tasks.title,
       )(page);
       const sheet = page.getByRole("dialog", { name: fr.taskSheet.title });
-      await sheet.getByText(fr.taskSheet.stepCount(1, 3)).waitFor();
-      await sheet.getByText("Étendre", { exact: true }).waitFor();
+      const steps = sheet.getByRole("region", {
+        name: `${fr.taskSheet.steps} · ${fr.taskSheet.stepCount(1, 3)}`,
+      });
+      await steps.getByText("Étendre", { exact: true }).waitFor();
+      await steps.getByText("en retard depuis 2 h ⏰").waitFor();
     },
   },
   {

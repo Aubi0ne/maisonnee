@@ -40,10 +40,11 @@ const STATUS_ORDER: readonly TaskStatusGroup[] = ["late", "todo", "upToDate"];
 
 function entriesOf(payload: TasksPayload): readonly Entry[] {
   const today = Temporal.PlainDate.from(payload.today);
+  const now = Temporal.Instant.from(payload.now);
   const names = new Map(payload.members.map((member) => [member.id, member.name]));
   return payload.tasks.map((view) => ({
     view,
-    state: taskStateFromView(view, today, payload.timeZone, names),
+    state: taskStateFromView(view, today, payload.timeZone, names, now),
   }));
 }
 

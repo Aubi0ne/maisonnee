@@ -89,7 +89,13 @@ function TaskSheetContent({ payload, task, onDeleted }: ContentProps) {
   const [busy, setBusy] = useState(false);
   const today = Temporal.PlainDate.from(payload.today);
   const names = new Map(payload.members.map((member) => [member.id, member.name]));
-  const state = taskStateFromView(task, today, payload.timeZone, names);
+  const state = taskStateFromView(
+    task,
+    today,
+    payload.timeZone,
+    names,
+    Temporal.Instant.from(payload.now),
+  );
   const owner = payload.members.find((member) => member.id === task.ownerId);
   const todayCompletion = task.todayCompletions.findLast((entry) => entry.cancelledAt === null);
   const finished = task.kind === "once" && task.lastCompletion !== null;
