@@ -10,6 +10,8 @@ type ListSectionProps = {
   tone?: "default" | "late" | undefined;
   /** Compteur discret affiché à droite du titre (chiffres tabulaires). */
   count?: number | undefined;
+  /** Élément décoratif avant le titre (avatar d'un membre). */
+  leading?: ReactNode;
   /** Pied optionnel sous l'encart. */
   footer?: ReactNode;
   /** Rendent l'en-tête repliable : bouton qui ouvre ou ferme l'encart. */
@@ -27,6 +29,7 @@ type SectionHeadingProps = {
   title: string;
   tone: "default" | "late";
   count: number | undefined;
+  leading: ReactNode;
   onTitleClick: (() => void) | undefined;
   expanded: boolean;
 };
@@ -37,6 +40,7 @@ function SectionHeading({
   title,
   tone,
   count,
+  leading,
   onTitleClick,
   expanded,
 }: SectionHeadingProps) {
@@ -74,11 +78,14 @@ function SectionHeading({
     <h2
       id={titleId}
       className={cn(
-        "flex items-baseline justify-between gap-2 px-4 pb-2 text-footnote font-medium tracking-[0.02em] uppercase",
+        "flex items-center justify-between gap-2 px-4 pb-2 text-footnote font-medium tracking-[0.02em] uppercase",
         toneClass,
       )}
     >
-      <span>{title}</span>
+      <span className="flex items-center gap-2">
+        {leading ? <span aria-hidden="true">{leading}</span> : null}
+        <span>{title}</span>
+      </span>
       {count !== undefined ? (
         <span aria-hidden="true" className="text-label-2 tabular-nums">
           {count}
@@ -93,6 +100,7 @@ export function ListSection({
   title,
   tone = "default",
   count,
+  leading,
   footer,
   onTitleClick,
   expanded = true,
@@ -110,6 +118,7 @@ export function ListSection({
           title={title}
           tone={tone}
           count={count}
+          leading={leading}
           onTitleClick={onTitleClick}
           expanded={expanded}
         />

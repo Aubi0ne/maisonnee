@@ -29,6 +29,24 @@ export function useTaskFormSheet() {
       openedHere.current = true;
       void navigate({ to: ".", search: (previous) => ({ ...previous, tache: taskId }) });
     },
+    /**
+     * Remplace une autre sheet adressable (`?<replaced>=…`, la fiche) par le formulaire de
+     * modification, sans nouvelle entrée d'historique. Si cette sheet avait été ouverte par l'app,
+     * fermer le formulaire revient en arrière, là où elle avait été ouverte.
+     */
+    replaceWithEdit: (taskId: string, replaced: string, fromApp: boolean) => {
+      openedFromApp = fromApp;
+      openedHere.current = fromApp;
+      void navigate({
+        to: ".",
+        search: (previous) => {
+          const next = { ...previous } as Record<string, unknown>;
+          delete next[replaced];
+          return { ...next, tache: taskId };
+        },
+        replace: true,
+      });
+    },
     close: () => {
       const fromApp = openedFromApp || openedHere.current;
       openedFromApp = false;

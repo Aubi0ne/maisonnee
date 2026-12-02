@@ -668,6 +668,75 @@ export function canCancelCompletion(
   return sameDay(localDay(completion.completedAt, timeZone), localDay(now, timeZone));
 }
 
+// ── Onglet Tâches et fiche tâche ─────────────────────────────────────────────
+
+/** Nombre d'entrées d'activité montrées par la fiche tâche (les plus récentes). */
+export const TASK_ACTIVITY_LIMIT = 20;
+
+const searchKey = (text: string): string =>
+  text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("fr").trim();
+
+/** Recherche instantanée par titre, insensible à la casse et aux accents ; vide = tout. */
+export function matchesTaskSearch(title: string, query: string): boolean {
+  return searchKey(title).includes(searchKey(query));
+}
+
+/** Regroupement « Par statut » de l'onglet Tâches. */
+export type TaskStatusGroup = "late" | "todo" | "upToDate";
+
+export function statusGroupOf(state: Pick<TaskState, "isDue" | "isOverdue">): TaskStatusGroup {
+  if (!state.isDue) return "upToDate";
+  return state.isOverdue ? "late" : "todo";
+}
+
+/** Une ponctuelle validée (validation non annulée) est terminée : elle sort des vues actives. */
+export function isFinished(task: {
+  readonly kind: TaskKind;
+  readonly lastCompletion: unknown;
+}): boolean {
+  return task.kind === "once" && task.lastCompletion !== null && task.lastCompletion !== undefined;
+}
+
+const WEEKDAYS_SHORT_FR = ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."] as const;
+
+/** « Dim. 22 nov. », avec l'année quand elle diffère de celle de `today`. */
+function shortDayLabel(day: Temporal.PlainDate, today: Temporal.PlainDate): string {
+  const label = `${WEEKDAYS_SHORT_FR[day.dayOfWeek - 1] ?? ""} ${day.day} ${MONTHS_FR[day.month - 1] ?? ""}`;
+  return day.year === today.year ? label : `${label} ${day.year}`;
+}
+
+/** Horodatage d'une entrée d'activité dans le fuseau du foyer : « Hier 08:05 ». */
+export function formatActivityTime(
+  instant: Temporal.Instant,
+  today: Temporal.PlainDate,
+  timeZone: string,
+): string {
+  const day = localDay(instant, timeZone);
+  const offset = daysBetween(day, today);
+  const prefix = offset === 0 ? "Aujourd’hui" : offset === 1 ? "Hier" : shortDayLabel(day, today);
+  return `${prefix} ${timeLabel(instant, timeZone)}`;
+}
+
+/** Rythme en clair : « Mer. · Dim. », « Tous les 14 jours », « Tous les jours ». */
+export function describeSchedule(schedule: Schedule): string {
+  if (isDaily(schedule)) return "Tous les jours";
+  if (schedule.kind === "interval") return `Tous les ${schedule.days} jours`;
+  return schedule.weekdays
+    .toSorted((a, b) => a - b)
+    .map((day) => WEEKDAYS_SHORT_FR[day - 1] ?? "")
+    .join(" · ");
+}
+
+/** Délai max en clair : « 1 jour », « 4 jours ». */
+export function describeDelay(days: number): string {
+  return `${days} jour${days > 1 ? "s" : ""}`;
+}
+
+/** Échéance en clair : « Mar. 24 nov. ». */
+export function describeDueDate(day: Temporal.PlainDate, today: Temporal.PlainDate): string {
+  return shortDayLabel(day, today);
+}
+
 // ── Bannière Aujourd'hui ─────────────────────────────────────────────────────
 
 export type TodaySummary = {
@@ -780,6 +849,28 @@ export type TasksPayload = {
   readonly timeZone: string;
   readonly members: readonly TaskMemberView[];
   readonly tasks: readonly TaskView[];
+};
+
+/** Une entrée de l'activité d'une tâche : une validation (coup de main ou non), annulée ou non. */
+export type ActivityEntryView = {
+  /** Identifiant de la validation. */
+  readonly id: string;
+  readonly completedAt: string;
+  /** Le membre qui a validé, ancien membre compris. */
+  readonly completedBy: TaskMemberView;
+  readonly isHelp: boolean;
+  readonly cancelledAt: string | null;
+  readonly cancelledBy: TaskMemberView | null;
+  /** Validation non annulée du jour du foyer : la fiche propose « Annuler ». */
+  readonly cancellable: boolean;
+};
+
+/** `GET /api/tasks/:id/activity` : les dernières entrées, de la plus récente à la plus ancienne. */
+export type TaskActivityPayload = {
+  readonly taskId: string;
+  readonly today: string;
+  readonly timeZone: string;
+  readonly entries: readonly ActivityEntryView[];
 };
 
 export function completionFromView(view: CompletionView): Completion {

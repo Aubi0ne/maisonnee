@@ -90,7 +90,11 @@ test("modifier une tâche existante, sans pouvoir changer son type", async ({ pa
   await save(page, created);
 
   await page.goto("/taches");
-  await page.getByRole("button", { name: fr.tasks.edit("Réparer le vélo") }).click();
+  await page.getByRole("button", { name: fr.taskList.open("Réparer le vélo") }).click();
+  await page
+    .getByRole("dialog", { name: fr.taskSheet.title })
+    .getByRole("button", { name: fr.taskSheet.edit })
+    .click();
 
   const dialog = page.getByRole("dialog", { name: fr.taskForm.editTitle });
   await expect(dialog).toBeVisible();
