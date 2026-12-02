@@ -408,150 +408,152 @@ function viewOf(storage: Storage, task: Task, timeZone: string, now: Temporal.In
 export function tasksRoutes(deps: AuthDeps) {
   const { storage, clock } = deps;
 
-  return new Hono()
-    .get("/tasks", (c) => {
-      const member = currentMember(c, deps);
-      if (!member) return unauthorized(c);
-      const found = storage.findMember(member.id);
-      if (!found) return unauthorized(c);
-      const now = clock();
-      const timeZone = found.household.timeZone;
-      const today = localDay(now, timeZone);
-      const tasks = storage.listTasks(found.household.id);
-      const completions = storage.listTaskCompletions(found.household.id);
-      const members = storage.listMembersIncludingRemoved(found.household.id);
-      const names = new Map(members.map((other) => [other.id, other.name]));
-      const payload: TasksPayload = {
-        today: today.toString(),
-        todayLabel: formatDayLabel(today),
-        timeZone,
-        members: members.map(memberView),
-        tasks: tasks.map((task) => taskView(task, completions, now, timeZone, names)),
-      };
-      return c.json(payload, 200);
-    })
+  return (
+    new Hono()
+      .get("/tasks", (c) => {
+        const member = currentMember(c, deps);
+        if (!member) return unauthorized(c);
+        const found = storage.findMember(member.id);
+        if (!found) return unauthorized(c);
+        const now = clock();
+        const timeZone = found.household.timeZone;
+        const today = localDay(now, timeZone);
+        const tasks = storage.listTasks(found.household.id);
+        const completions = storage.listTaskCompletions(found.household.id);
+        const members = storage.listMembersIncludingRemoved(found.household.id);
+        const names = new Map(members.map((other) => [other.id, other.name]));
+        const payload: TasksPayload = {
+          today: today.toString(),
+          todayLabel: formatDayLabel(today),
+          timeZone,
+          members: members.map(memberView),
+          tasks: tasks.map((task) => taskView(task, completions, now, timeZone, names)),
+        };
+        return c.json(payload, 200);
+      })
 
-    .post("/tasks", jsonBody(NewTaskInput), (c) => {
-      const member = currentMember(c, deps);
-      if (!member) return unauthorized(c);
-      const found = storage.findMember(member.id);
-      if (!found) return unauthorized(c);
-      const input = c.req.valid("json");
-      const ownerId = input.ownerId ?? member.id;
-      const owner = storage.findMember(ownerId);
-      if (!owner || owner.household.id !== member.householdId) {
-        return invalidTask(c, "invalid_owner");
-      }
-      const created = createTask(storage, clock, createInputFromBody(input, ownerId));
-      if (!created.ok) return invalidTask(c, created.reason);
-      const now = clock();
-      return c.json({ task: viewOf(storage, created.task, owner.household.timeZone, now) }, 201);
-    })
-
-    .patch("/tasks/:id", jsonBody(TaskPatchInput), (c) => {
-      const member = currentMember(c, deps);
-      if (!member) return unauthorized(c);
-      const found = storage.findMember(member.id);
-      if (!found) return unauthorized(c);
-      const task = storage.findTask(c.req.param("id"));
-      if (!task || task.householdId !== member.householdId) return notFound(c);
-      const updated = updateTask(
-        storage,
-        clock,
-        found.household.timeZone,
-        task,
-        c.req.valid("json"),
-      );
-      if (!updated.ok) return invalidTask(c, updated.reason);
-      return c.json(
-        { task: viewOf(storage, updated.task, found.household.timeZone, clock()) },
-        200,
-      );
-    })
-
-    .post("/tasks/:id/complete", jsonBody(CompleteInput), (c) => {
-      const member = currentMember(c, deps);
-      if (!member) return unauthorized(c);
-      const task = storage.findTask(c.req.param("id"));
-      if (!task || task.householdId !== member.householdId) return notFound(c);
-      const recorded = recordCompletion(storage, task.id, member.id, {
-        id: c.req.valid("json").id,
-        completedAt: clock(),
-      });
-      if (!recorded.ok) {
-        if (recorded.reason === "member_not_found") return unauthorized(c);
-        if (recorded.reason === "completion_exists") {
-          return c.json({ error: "completion_exists" } as const, 409);
+      .post("/tasks", jsonBody(NewTaskInput), (c) => {
+        const member = currentMember(c, deps);
+        if (!member) return unauthorized(c);
+        const found = storage.findMember(member.id);
+        if (!found) return unauthorized(c);
+        const input = c.req.valid("json");
+        const ownerId = input.ownerId ?? member.id;
+        const owner = storage.findMember(ownerId);
+        if (!owner || owner.household.id !== member.householdId) {
+          return invalidTask(c, "invalid_owner");
         }
-        return notFound(c);
-      }
-      return c.json(
-        { completion: completionView(recorded.completion) },
-        recorded.created ? 201 : 200,
-      );
-    })
+        const created = createTask(storage, clock, createInputFromBody(input, ownerId));
+        if (!created.ok) return invalidTask(c, created.reason);
+        const now = clock();
+        return c.json({ task: viewOf(storage, created.task, owner.household.timeZone, now) }, 201);
+      })
 
-    .post("/tasks/:id/completions/:completionId/cancel", (c) => {
-      const member = currentMember(c, deps);
-      if (!member) return unauthorized(c);
-      const task = storage.findTask(c.req.param("id"));
-      if (!task || task.householdId !== member.householdId) return notFound(c);
-      const completion = storage.findTaskCompletion(c.req.param("completionId"));
-      if (!completion || completion.taskId !== task.id) return notFound(c);
-      if (completion.cancelledAt !== undefined) {
-        return c.json({ completion: completionView(completion) }, 200);
-      }
-      const now = clock();
-      const found = storage.findMember(member.id);
-      if (!found) return unauthorized(c);
-      if (!canCancelCompletion(completion, now, found.household.timeZone)) {
-        return c.json({ error: "completion_not_today" } as const, 409);
-      }
-      const cancelled = storage.cancelTaskCompletion({
-        completionId: completion.id,
-        cancelledAt: now,
-        cancelledByMemberId: member.id,
-      });
-      if (!cancelled) return notFound(c);
-      return c.json({ completion: completionView(cancelled) }, 200);
-    })
+      .patch("/tasks/:id", jsonBody(TaskPatchInput), (c) => {
+        const member = currentMember(c, deps);
+        if (!member) return unauthorized(c);
+        const found = storage.findMember(member.id);
+        if (!found) return unauthorized(c);
+        const task = storage.findTask(c.req.param("id"));
+        if (!task || task.householdId !== member.householdId) return notFound(c);
+        const updated = updateTask(
+          storage,
+          clock,
+          found.household.timeZone,
+          task,
+          c.req.valid("json"),
+        );
+        if (!updated.ok) return invalidTask(c, updated.reason);
+        return c.json(
+          { task: viewOf(storage, updated.task, found.household.timeZone, clock()) },
+          200,
+        );
+      })
 
-    // ── Fiche tâche : activité et suppression douce (ticket 4) ──
-    .get("/tasks/:id/activity", (c) => {
-      const member = currentMember(c, deps);
-      if (!member) return unauthorized(c);
-      const found = storage.findMember(member.id);
-      if (!found) return unauthorized(c);
-      const task = storage.findTask(c.req.param("id"));
-      if (!task || task.householdId !== found.household.id) return notFound(c);
-      const payload: TaskActivityPayload = taskActivity(
-        storage,
-        task,
-        clock(),
-        found.household.timeZone,
-      );
-      return c.json(payload, 200);
-    })
+      .post("/tasks/:id/complete", jsonBody(CompleteInput), (c) => {
+        const member = currentMember(c, deps);
+        if (!member) return unauthorized(c);
+        const task = storage.findTask(c.req.param("id"));
+        if (!task || task.householdId !== member.householdId) return notFound(c);
+        const recorded = recordCompletion(storage, task.id, member.id, {
+          id: c.req.valid("json").id,
+          completedAt: clock(),
+        });
+        if (!recorded.ok) {
+          if (recorded.reason === "member_not_found") return unauthorized(c);
+          if (recorded.reason === "completion_exists") {
+            return c.json({ error: "completion_exists" } as const, 409);
+          }
+          return notFound(c);
+        }
+        return c.json(
+          { completion: completionView(recorded.completion) },
+          recorded.created ? 201 : 200,
+        );
+      })
 
-    .delete("/tasks/:id", (c) => {
-      const member = currentMember(c, deps);
-      if (!member) return unauthorized(c);
-      const task = storage.findTaskIncludingDeleted(c.req.param("id"));
-      if (!task || task.householdId !== member.householdId) return notFound(c);
-      const deleted = storage.softDeleteTask(task.id, clock());
-      if (!deleted) return notFound(c);
-      return c.json({ task: deletionView(deleted) }, 200);
-    })
+      .post("/tasks/:id/completions/:completionId/cancel", (c) => {
+        const member = currentMember(c, deps);
+        if (!member) return unauthorized(c);
+        const task = storage.findTask(c.req.param("id"));
+        if (!task || task.householdId !== member.householdId) return notFound(c);
+        const completion = storage.findTaskCompletion(c.req.param("completionId"));
+        if (!completion || completion.taskId !== task.id) return notFound(c);
+        if (completion.cancelledAt !== undefined) {
+          return c.json({ completion: completionView(completion) }, 200);
+        }
+        const now = clock();
+        const found = storage.findMember(member.id);
+        if (!found) return unauthorized(c);
+        if (!canCancelCompletion(completion, now, found.household.timeZone)) {
+          return c.json({ error: "completion_not_today" } as const, 409);
+        }
+        const cancelled = storage.cancelTaskCompletion({
+          completionId: completion.id,
+          cancelledAt: now,
+          cancelledByMemberId: member.id,
+        });
+        if (!cancelled) return notFound(c);
+        return c.json({ completion: completionView(cancelled) }, 200);
+      })
 
-    .post("/tasks/:id/restore", (c) => {
-      const member = currentMember(c, deps);
-      if (!member) return unauthorized(c);
-      const task = storage.findTaskIncludingDeleted(c.req.param("id"));
-      if (!task || task.householdId !== member.householdId) return notFound(c);
-      const restored = storage.restoreTask(task.id);
-      if (!restored) return notFound(c);
-      return c.json({ task: deletionView(restored) }, 200);
-    });
+      // ── Fiche tâche : activité et suppression douce ──
+      .get("/tasks/:id/activity", (c) => {
+        const member = currentMember(c, deps);
+        if (!member) return unauthorized(c);
+        const found = storage.findMember(member.id);
+        if (!found) return unauthorized(c);
+        const task = storage.findTask(c.req.param("id"));
+        if (!task || task.householdId !== found.household.id) return notFound(c);
+        const payload: TaskActivityPayload = taskActivity(
+          storage,
+          task,
+          clock(),
+          found.household.timeZone,
+        );
+        return c.json(payload, 200);
+      })
+
+      .delete("/tasks/:id", (c) => {
+        const member = currentMember(c, deps);
+        if (!member) return unauthorized(c);
+        const task = storage.findTaskIncludingDeleted(c.req.param("id"));
+        if (!task || task.householdId !== member.householdId) return notFound(c);
+        const deleted = storage.softDeleteTask(task.id, clock());
+        if (!deleted) return notFound(c);
+        return c.json({ task: deletionView(deleted) }, 200);
+      })
+
+      .post("/tasks/:id/restore", (c) => {
+        const member = currentMember(c, deps);
+        if (!member) return unauthorized(c);
+        const task = storage.findTaskIncludingDeleted(c.req.param("id"));
+        if (!task || task.householdId !== member.householdId) return notFound(c);
+        const restored = storage.restoreTask(task.id);
+        if (!restored) return notFound(c);
+        return c.json({ task: deletionView(restored) }, 200);
+      })
+  );
 }
 
 const deletionView = (task: Task) => ({
@@ -598,6 +600,5 @@ function taskActivity(
     entries,
   };
 }
-
 
 export type { Schedule };
