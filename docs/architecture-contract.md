@@ -28,7 +28,7 @@ Ce ne sont pas des défauts à corriger, ce sont des **entrées de conception**.
 | 2 | Une dépendance interdite échoue mécaniquement | `bun run seams` : entrées seules publiques, pur/serveur/web étanches, pas de cycle | ~20 règles + canaries (`scripts/canaries/`) | Les imports dynamiques et les contournements volontaires |
 | 3 | Chaque valeur durable a un seul écrivain | SQL uniquement dans `src/modules/storage` ; l'heure uniquement par `Clock` (`src/modules/clock`) ; client RPC uniquement dans `src/web/lib/api.ts` ; libs UI uniquement dans `src/web/components/ui/` | `sqlite-only-in-storage`, `rpc-client-only-in-api`, `ui-libs-only-in-design-system`, `no-restricted-globals` (`Date`), `no-restricted-properties` (`Temporal.Now`) | Le cache React Query (état serveur en lecture) et l'état local d'un composant |
 | 4 | Le travail produit ajoute des fichiers isolés, pas des branches dans des racines partagées | Les routes se composent dans `src/server/app.ts` ; les écrans vivent dans `src/modules/<nom>/web.tsx` ; un écran capturé s'enregistre dans `e2e/screens.ts` | `web-layout`, `server-layout`, `tests-in-tests-folders` | `src/web/lib/i18n/fr.ts` est un point de conflit assumé ; `e2e/screens.ts` est un registre partagé |
-| 5 | Les exceptions sont étroites, explicites et relues comme des changements d'architecture | `docs/lint-opt-outs.md` ; une ADR pour changer une règle ; un canary par règle | `adr` (append-only), `scripts/canaries/canaries.test.ts` | Une exception locale non écrite reste invisible |
+| 5 | Les exceptions sont étroites, explicites et relues comme des changements d'architecture | `docs/lint-opt-outs.md` ; une ADR pour changer une règle ; un canary par règle ; `scripts/agent-guard.sh` en local et en CI (`allow-guard-changes` pour les seuls fichiers protégés) | `adr` (append-only), `scripts/canaries/canaries.test.ts`, job `guard` de `.github/workflows/ci.yml` | Une exception locale non écrite reste invisible |
 
 ## 3. Les noms publics du domaine
 
@@ -68,6 +68,13 @@ Un nouveau garde-fou sans message utile est un garde-fou qui sera contourné.
   #N ») restent possibles.
 - **Taille des PR** : pas de plafond. Un ticket vertical peut produire 4 500 lignes ; c'est le
   découpage produit qui limite, pas la CI.
+- **Cartes de feature (`bun run features`)** : vérifient que les commandes, scripts, fichiers de
+  test et écrans cités existent, sans exécuter les commandes ni vérifier que le titre exact du test
+  attendu est présent.
+- **Couverture par cartes de feature** : la majorité des écrans restent sans carte (`bun run
+  features` les signale en avertissement non bloquant).
+- **Protection de branche GitHub absente** : `scripts/agent-guard.sh` tourne désormais en CI, mais
+  sans règle de protection exigeant les statuts sur `main`.
 
 Chaque ligne de cette liste est un candidat pour l'échelle de correction ci-dessous.
 

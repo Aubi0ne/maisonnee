@@ -22,6 +22,18 @@ guard:
 check:
     @bun run check
 
+# Cartes de feature : chaque capacité visible a ses preuves exécutables (docs/features/).
+features:
+    @bun run features
+
+# Blast radius depuis <base> (défaut : AGENT_GUARD_BASE, sinon origin/HEAD, sinon main) : high / medium / low.
+risk base="":
+    @node scripts/risk.mjs {{ quote(base) }}
+
+# Agrège les findings des runs (Archon, harness T3) et propose les motifs récurrents.
+guardrail-mine out="":
+    @if [ -n "{{ out }}" ]; then bun run guardrail:mine --out "{{ out }}"; else bun run guardrail:mine; fi
+
 # Retour rapide pendant le travail : lint/format sur fichiers modifiés + types + tests unitaires.
 check-changed:
     #!/usr/bin/env bash

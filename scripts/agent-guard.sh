@@ -9,7 +9,9 @@
 #   5. modifie un fichier protégé (garde-fous, CI, hooks, recettes)  │ ALLOW_GUARD_CHANGES=1
 #   6. modifie ou supprime une ADR existante (append-only)          │
 #   7. emploie un terme « _Avoid_ » de GLOSSARY.md                   ┘
-# ALLOW_GUARD_CHANGES=1 est une décision HUMAINE (label CI « allow-guard-changes »), jamais un agent.
+# ALLOW_GUARD_CHANGES=1 est une décision HUMAINE (label CI « allow-guard-changes »). Un Home peut
+# déléguer l'exécution de cette décision par écrit (global/AGENTS.md) : l'agent pose alors le label
+# lui-même, avec la justification dans la PR, et n'utilise jamais la variable en local pour pousser.
 # Env : AGENT_GUARD_BASE (défaut : main ; origin/<base> est préféré s'il existe) ;
 #       AGENT_GUARD_PROTECTED_EXTRA (motifs protégés en plus, posés par le justfile).
 # Sorties : 0 = OK, 1 = violation, 2 = base introuvable.
@@ -44,6 +46,9 @@ lintcfg='(^|/)\.?(eslint|oxlint|oxfmt|biome|prettier|stylelint|markdownlint)[^/]
 # Fichiers protégés : les garde-fous eux-mêmes, la CI, les hooks, les permissions d'agent, les configs.
 protected="(^|/)agent-guard[^/]*\$
 (^|/)scripts/(check|canaries|ratchet|drift|conventional|changed-files|legacy-hooks|deploy|promote|release)\\.sh\$
+(^|/)scripts/(check|pre-commit|features|risk|guardrail-mine)\\.(ts|mjs)\$
+(^|/)scripts/lib/(adr|compose|steps|guardrail-mine)\\.ts\$
+(^|/)scripts/canaries/
 (^|/)canaries/
 (^|/)\\.githooks/
 (^|/)\\.claude/settings\\.json\$
@@ -51,6 +56,7 @@ protected="(^|/)agent-guard[^/]*\$
 (^|/)\\.gitlab-ci\\.yml\$
 (^|/)justfile\$
 (^|/)[^/]*\\.just\$
+(^|/)harness\\.json\$
 (^|/)cliff\\.toml\$
 (^|/)CODEOWNERS\$
 $lintcfg"
@@ -78,8 +84,9 @@ suppress='eslint-disable|oxlint-disable|biome-ignore|@ts-ignore|@ts-nocheck|@ts-
 
 pkg_scripts='^[+-][[:space:]]*"(lint|format|typecheck|type-check|check|test)[^"]*"[[:space:]]*:'
 
-# Non scannés : prose, le guard et ses canaries (ils contiennent les motifs exprès).
-skip_scan='^[^:]*\.(md|mdx|txt|rst):|^([^:]*/)?agent-guard[^/:]*:|^([^:]*/)?canaries/'
+# Non scannés : prose (dont les textes de licence, sans extension), le guard et ses canaries
+# (ils contiennent les motifs exprès).
+skip_scan='^[^:]*\.(md|mdx|txt|rst):|^([^:]*/)?(LICEN[CS]E|COPYING|NOTICE)[^/:]*:|^([^:]*/)?agent-guard[^/:]*:|^([^:]*/)?canaries/'
 # Non scannés pour le glossaire : données et configs (seul le code porte le langage du domaine).
 gloss_skip='^[^:]*(\.(lock|lockb|snap|svg|csv|json|jsonc|ya?ml|toml|ini|cfg|xml|html?)|-lock\.[^/:]*):'
 
