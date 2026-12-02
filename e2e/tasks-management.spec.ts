@@ -20,9 +20,7 @@ async function openFinished(page: Page) {
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
 }
 
-test("la recherche filtre par titre sans tenir compte de la casse ni des accents", async ({
-  page,
-}) => {
+test("la recherche par titre ignore la casse et les accents", async ({ page }) => {
   await page.goto("/taches");
   await expect(page.getByRole("heading", { level: 1, name: fr.tasks.title })).toBeVisible();
   const search = page.getByLabel(fr.taskList.searchLabel);
