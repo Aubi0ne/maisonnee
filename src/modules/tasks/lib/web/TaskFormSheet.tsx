@@ -482,7 +482,7 @@ function TaskForm({ task, members, meId, today, onDone }: TaskFormProps) {
       onSubmit={(event) => void submit(event)}
       className="flex flex-col gap-6 pt-2 pb-6"
     >
-      <div className="flex items-start gap-3">
+      <div className="flex flex-wrap items-start gap-3">
         <EmojiPicker
           value={state.emoji}
           onValueChange={(emoji) => update("emoji", emoji)}

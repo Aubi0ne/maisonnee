@@ -101,3 +101,33 @@ test("modifier une tâche existante, sans pouvoir changer son type", async ({ pa
 
   await expect(page.getByText("Réparer le vélo de Sam")).toBeVisible();
 });
+
+test("le sélecteur d'emoji s'ouvre sans déborder et Échap ne ferme que lui", async ({ page }) => {
+  const dialog = await openNewTask(page);
+  const trigger = dialog.getByRole("button", { name: fr.emoji.choose("🧺") });
+  await trigger.click();
+  const grid = dialog.getByRole("group", { name: fr.emoji.gridLabel });
+  await expect(grid).toBeVisible();
+
+  const box = await grid.boundingBox();
+  if (!box) throw new Error("grille d'emoji sans boîte");
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(393);
+
+  // La ligne icône + titre garde sa largeur : le panneau passe sous elle.
+  const titleBox = await dialog.getByLabel(fields.title).boundingBox();
+  expect(titleBox?.width ?? 0).toBeGreaterThan(120);
+
+  // Cibles de catégories ≥ 44 px (WCAG 2.2 AA).
+  const categoryBox = await dialog.getByRole("button", { name: "Maison" }).boundingBox();
+  expect(categoryBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+  await dialog.getByRole("button", { name: fr.profile.avatar.emoji("🏠") }).click();
+  const selected = dialog.getByRole("button", { name: fr.emoji.choose("🏠") });
+  await expect(selected).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(grid).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(selected).toBeFocused();
+});

@@ -135,7 +135,10 @@ const weekdayIsValid = (day: number): boolean => Number.isInteger(day) && day >=
 
 const scheduleHasDays = (schedule: Schedule): boolean =>
   schedule.kind === "weekdays"
-    ? schedule.weekdays.length > 0 && schedule.weekdays.every(weekdayIsValid)
+    ? schedule.weekdays.length > 0 &&
+      schedule.weekdays.length <= 7 &&
+      new Set(schedule.weekdays).size === schedule.weekdays.length &&
+      schedule.weekdays.every(weekdayIsValid)
     : intervalIsValid(schedule.days);
 
 /** La première occurrence du rythme à partir de `from` (inclus), filtrée par la date d'effet. */
@@ -210,8 +213,12 @@ export type TaskRuleFailure =
 function scheduleIssue(schedule: Schedule | undefined): TaskRuleFailure | undefined {
   if (!schedule) return undefined;
   if (schedule.kind === "weekdays") {
-    if (schedule.weekdays.length === 0) return "schedule_empty";
-    return schedule.weekdays.every(weekdayIsValid) ? undefined : "invalid_weekdays";
+    const { weekdays } = schedule;
+    if (weekdays.length === 0) return "schedule_empty";
+    const unique = new Set(weekdays).size === weekdays.length;
+    return unique && weekdays.length <= 7 && weekdays.every(weekdayIsValid)
+      ? undefined
+      : "invalid_weekdays";
   }
   return intervalIsValid(schedule.days) ? undefined : "invalid_interval";
 }
@@ -837,20 +844,30 @@ export type CompleteInput = z.infer<typeof CompleteInput>;
 
 // ── Contrat d'écriture (POST /api/tasks, PATCH /api/tasks/:id) ──────────────
 
-const plainDateInput = z.string().refine(
-  (value) => {
-    try {
-      Temporal.PlainDate.from(value);
-      return true;
-    } catch {
-      return false;
-    }
-  },
-  { message: "invalid_date" },
-);
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+const plainDateInput = z
+  .string()
+  .regex(ISO_DATE, { message: "invalid_date" })
+  .refine(
+    (value) => {
+      try {
+        Temporal.PlainDate.from(value);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    { message: "invalid_date" },
+  );
+
+const weekdaysInput = z
+  .array(z.number().int())
+  .max(7)
+  .refine((days) => new Set(days).size === days.length, { message: "duplicate_weekdays" });
 
 export const ScheduleInput = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("weekdays"), weekdays: z.array(z.number().int()) }).strict(),
+  z.object({ kind: z.literal("weekdays"), weekdays: weekdaysInput }).strict(),
   z.object({ kind: z.literal("interval"), days: z.number().int() }).strict(),
 ]);
 

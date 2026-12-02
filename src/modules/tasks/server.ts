@@ -69,7 +69,7 @@ function taskFromInput(
     ...(notes === undefined ? {} : { notes }),
     ...(input.schedule ? { schedule: input.schedule } : {}),
     startDate,
-    scheduleEffectiveFrom: input.scheduleEffectiveFrom ?? startDate,
+    scheduleEffectiveFrom: input.scheduleEffectiveFrom ?? today,
     ...(input.maxDelayDays === undefined ? {} : { maxDelayDays: input.maxDelayDays }),
     ...(input.dueDate === undefined ? {} : { dueDate: input.dueDate }),
     trigger: input.trigger,

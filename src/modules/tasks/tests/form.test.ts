@@ -5,6 +5,7 @@ import {
   TASK_TITLE_MAX,
   validateTaskDraft,
   type TaskDraft,
+  type Weekday,
 } from "../index";
 
 function draft(overrides: Partial<TaskDraft> = {}): TaskDraft {
@@ -97,4 +98,17 @@ test("les poids d'exécution et de pensée restent entre 1 et 3", () => {
   expect(validateTaskDraft(draft({ weights: { execution: 2, thinking: 4 as 1 } }))).toBe(
     "invalid_weight",
   );
+});
+
+test("un rythme de jours refuse les doublons et plus de sept jours", () => {
+  expect(
+    validateTaskDraft(
+      draft({ schedule: { kind: "weekdays", weekdays: [2, 2, 2, 2, 2, 2, 2] as Weekday[] } }),
+    ),
+  ).toBe("invalid_weekdays");
+  expect(
+    validateTaskDraft(
+      draft({ schedule: { kind: "weekdays", weekdays: [1, 2, 3, 4, 5, 6, 7, 1] as Weekday[] } }),
+    ),
+  ).toBe("invalid_weekdays");
 });

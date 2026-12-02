@@ -582,3 +582,60 @@ test("PATCH /api/tasks/:id répond 404 pour une tâche inconnue et 401 sans sess
     401,
   );
 });
+
+test("POST /api/tasks refuse une date à annotation de calendrier non ISO", async () => {
+  const { t, alex } = await household();
+
+  const once = await createTaskApi(t, alex.cookie, {
+    title: "Vaisselle",
+    emoji: "🍽️",
+    kind: "once",
+    dueDate: "2026-11-25[u-ca=hebrew]",
+  });
+  expect(once.status).toBe(400);
+  expect(await once.json()).toEqual({ error: "invalid_input" });
+
+  const patch = await patchTaskApi(t, alex.cookie, addTestTask(t, alex.id).id, {
+    startDate: "2026-11-25[u-ca=hebrew]",
+  });
+  expect(patch.status).toBe(400);
+  expect(await patch.json()).toEqual({ error: "invalid_input" });
+});
+
+test("POST /api/tasks refuse des jours de semaine dupliqués ou trop nombreux", async () => {
+  const { t, alex } = await household();
+
+  for (const weekdays of [
+    [2, 2],
+    [1, 2, 3, 4, 5, 6, 7, 1],
+    [2, 2, 2, 2, 2, 2, 2],
+  ]) {
+    const res = await createTaskApi(t, alex.cookie, {
+      title: "Lessive",
+      emoji: "🧺",
+      kind: "recurring",
+      schedule: { kind: "weekdays", weekdays },
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "invalid_input" });
+  }
+});
+
+test("POST /api/tasks ancre une routine à une date de départ passée sans la rendre en retard", async () => {
+  const { t, alex } = await household();
+
+  const res = await createTaskApi(t, alex.cookie, {
+    title: "Nettoyer le filtre",
+    emoji: "🧽",
+    kind: "recurring",
+    schedule: { kind: "interval", days: 7 },
+    startDate: "2026-11-01",
+  });
+
+  expect(res.status).toBe(201);
+  const { task } = (await res.json()) as { task: TaskView };
+  expect(task.startDate).toBe("2026-11-01");
+  expect(task.scheduleEffectiveFrom).toBe("2026-11-24");
+  expect(task.state.isOverdue).toBe(false);
+  expect(task.state.section).toBe("hidden");
+});
