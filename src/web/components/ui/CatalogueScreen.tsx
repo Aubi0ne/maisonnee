@@ -11,6 +11,7 @@ import {
   ConfirmSection,
   FieldsSection,
   SegmentedSection,
+  SelectorsSection,
   SheetSection,
   SwitchesSection,
   TimeZoneSection,
@@ -96,6 +97,7 @@ export function CatalogueScreen() {
         <ToastSection />
         <SegmentedSection />
         <FieldsSection />
+        <SelectorsSection />
         <SwitchesSection />
         <TimeZoneSection />
         <ConfirmSection />

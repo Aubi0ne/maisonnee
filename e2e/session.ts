@@ -22,19 +22,37 @@ export async function setSessionCookie(page: Page, token: string, baseUrl: strin
   await cdp.detach();
 }
 
+const demoToken = process.env["DEMO_SESSION_TOKEN"];
+const taskFormToken = process.env["TASK_FORM_SESSION_TOKEN"];
+
 /**
- * Instance `demo` (foyer des Martin, lancée par `bun scripts/with-server.ts`) et session d'Alex :
- * l'URL à passer à `test.use({ baseURL })` et un `test` dont le navigateur est connecté comme Alex.
+ * Un `test` dont le navigateur est connecté comme Alex sur l'instance servie pas `baseURL` : le
+ * cookie de session est posé avant chaque page. L'instance est choisie par `test.use({ baseURL })`.
+ */
+function signedInAs(token: string | undefined) {
+  return base.extend({
+    page: async ({ page, baseURL }, use) => {
+      if (!baseURL || !token) {
+        throw new Error(
+          "Instance de test absente : lancer via `bun run e2e` (scripts/with-server.ts).",
+        );
+      }
+      await setSessionCookie(page, token, baseURL);
+      await use(page);
+    },
+  });
+}
+
+/**
+ * Instance `demo` (foyer des Martin avec ses tâches, lancée par `bun scripts/with-server.ts`) et
+ * session d'Alex : l'URL à passer à `test.use({ baseURL })` et un `test` déjà connecté.
  */
 export const demoBaseUrl = process.env["DEMO_BASE_URL"];
-const demoToken = process.env["DEMO_SESSION_TOKEN"];
+export const signedInTest = signedInAs(demoToken);
 
-export const signedInTest = base.extend({
-  page: async ({ page, baseURL }, use) => {
-    if (!baseURL || !demoToken) {
-      throw new Error("Instance demo absente : lancer via `bun run e2e` (scripts/with-server.ts).");
-    }
-    await setSessionCookie(page, demoToken, baseURL);
-    await use(page);
-  },
-});
+/**
+ * Instance `tasks` (mêmes membres, sans tâche) : les parcours du formulaire de tâche y créent et
+ * modifient librement, sans changer les listes observées sur `demo`.
+ */
+export const taskFormBaseUrl = process.env["TASK_FORM_BASE_URL"];
+export const taskFormTest = signedInAs(taskFormToken);

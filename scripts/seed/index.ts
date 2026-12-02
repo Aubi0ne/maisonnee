@@ -7,12 +7,16 @@ import { join } from "node:path";
 import { systemClock, type Clock } from "../../src/modules/clock";
 import { issueRecoveryLinkByName } from "../../src/modules/recovery/server";
 import { openStorage, type Storage } from "../../src/modules/storage/server";
-import { demoContent } from "./content";
+import { demoContent, taskFormContent } from "./content";
 
 export { DEMO_FROZEN_NOW } from "./frozenNow";
 
-/** `demo` : migrée et seedée ; `empty` : seulement migrée. */
-export type Instance = "demo" | "empty";
+/**
+ * `demo` : migrée et seedée avec les tâches de la maquette ; `empty` : seulement migrée ;
+ * `tasks` : foyer et membres du demo sans tâche, pour les parcours qui créent et modifient des
+ * tâches sans perturber les listes d'Aujourd'hui.
+ */
+export type Instance = "demo" | "empty" | "tasks";
 
 export type SeedContext = {
   storage: Storage;
@@ -38,7 +42,7 @@ export type Seeder = (ctx: SeedContext) => SeedOutput | void | Promise<SeedOutpu
 
 export type TempDatabase = {
   path: string;
-  /** Jeton de session d'Alex (instance `demo` seulement). */
+  /** Jeton de session d'Alex (instances seedées `demo` et `tasks`). */
   sessionToken?: string | undefined;
   /** Jeton de l'invitation « Pour Camille » (instance `demo` seulement). */
   invitationToken?: string | undefined;
@@ -61,13 +65,34 @@ export type CreateTempDatabaseOptions = {
   recoveryLinkFor?: string;
 };
 
-export async function createTempDatabase({
-  instance,
-  env = process.env,
-  clock = systemClock,
-  seeders = demoContent,
-  recoveryLinkFor,
-}: CreateTempDatabaseOptions): Promise<TempDatabase> {
+const defaultSeeders = (instance: Instance): readonly Seeder[] =>
+  instance === "tasks" ? taskFormContent : demoContent;
+
+/** Remplit la base avec les seeders de l'instance ; rend le jeton du lien de récupération éventuel. */
+async function seedContent(
+  context: SeedContext,
+  instance: Instance,
+  seeders: readonly Seeder[],
+  recoveryLinkFor: string | undefined,
+): Promise<string | undefined> {
+  if (instance === "empty") return undefined;
+  for (const seed of seeders) {
+    const output = await seed(context);
+    Object.assign(context.seeded, output);
+  }
+  if (recoveryLinkFor === undefined) return undefined;
+  const issued = issueRecoveryLinkByName(context.storage, context.clock, recoveryLinkFor);
+  if (!issued.ok) throw new Error(`Aucun membre « ${recoveryLinkFor} » dans la démo.`);
+  return issued.token;
+}
+
+export async function createTempDatabase(
+  options: CreateTempDatabaseOptions,
+): Promise<TempDatabase> {
+  const { instance, recoveryLinkFor } = options;
+  const env = options.env ?? process.env;
+  const clock = options.clock ?? systemClock;
+  const seeders = options.seeders ?? defaultSeeders(instance);
   if (env["NODE_ENV"] === "production") {
     throw new Error("Le seed démo refuse de tourner en production (NODE_ENV=production).");
   }
@@ -80,17 +105,12 @@ export async function createTempDatabase({
   try {
     const storage = openStorage(path);
     try {
-      if (instance === "demo") {
-        for (const seed of seeders) {
-          const output = await seed({ storage, clock, seeded });
-          Object.assign(seeded, output);
-        }
-        if (recoveryLinkFor !== undefined) {
-          const issued = issueRecoveryLinkByName(storage, clock, recoveryLinkFor);
-          if (!issued.ok) throw new Error(`Aucun membre « ${recoveryLinkFor} » dans la démo.`);
-          recoveryToken = issued.token;
-        }
-      }
+      recoveryToken = await seedContent(
+        { storage, clock, seeded },
+        instance,
+        seeders,
+        recoveryLinkFor,
+      );
     } finally {
       storage.close();
     }

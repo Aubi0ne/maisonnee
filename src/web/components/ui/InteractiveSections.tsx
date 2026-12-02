@@ -1,13 +1,20 @@
 import { useState } from "react";
+import type { Weekday, Weight } from "../../../modules/tasks";
 import { Button } from "../../components/ui/Button";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
+import { EmojiPicker } from "../../components/ui/EmojiPicker";
 import { ListRow, ListSection } from "../../components/ui/ListSection";
+import { MemberPicker } from "../../components/ui/MemberPicker";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { Sheet, type SheetDetent } from "../../components/ui/Sheet";
+import { Stepper } from "../../components/ui/Stepper";
 import { Switch } from "../../components/ui/Switch";
 import { TextField } from "../../components/ui/TextField";
 import { deviceTimeZone, TimeZonePicker } from "../../components/ui/TimeZonePicker";
 import { toast } from "../../components/ui/Toast";
+import { WeekdayPicker } from "../../components/ui/WeekdayPicker";
+import { WeightPicker } from "../../components/ui/WeightPicker";
+import type { MemberTint } from "../../components/ui/Avatar";
 import { fr } from "../../lib/i18n/fr";
 
 const t = fr.catalogue;
@@ -186,6 +193,68 @@ export function ConfirmSection() {
         confirmLabel={t.confirm.action}
         onConfirm={() => toast({ message: t.confirm.done })}
       />
+    </ListSection>
+  );
+}
+
+/** Les sélecteurs du formulaire de tâche : emoji, jours, intervalle, owner et poids. */
+export function SelectorsSection() {
+  const [emoji, setEmoji] = useState("🧺");
+  const [weekdays, setWeekdays] = useState<readonly Weekday[]>([1, 3, 5]);
+  const [interval, setInterval] = useState(7);
+  const [owner, setOwner] = useState<string>(t.members[0]?.name ?? "");
+  const [execution, setExecution] = useState<Weight>(2);
+  const [thinking, setThinking] = useState<Weight>(3);
+  const members = t.members.map((member, index) => ({
+    id: member.name,
+    name: member.name,
+    tint: (index + 1) as MemberTint,
+    emoji: member.emoji,
+  }));
+
+  return (
+    <ListSection title={t.sections.selectors} footer={t.sections.selectorsFooter}>
+      <ListRow className="flex-col items-start gap-3 py-4">
+        <EmojiPicker value={emoji} onValueChange={setEmoji} />
+      </ListRow>
+      <ListRow className="flex-col items-start gap-3 py-4">
+        <span className="text-subhead font-medium text-label">{fr.weekday.label}</span>
+        <WeekdayPicker value={weekdays} onValueChange={setWeekdays} />
+      </ListRow>
+      <ListRow className="flex-col items-start gap-3 py-4">
+        <span className="text-subhead font-medium text-label">{t.selectors.intervalLabel}</span>
+        <Stepper
+          label={t.selectors.intervalLabel}
+          value={interval}
+          onValueChange={setInterval}
+          min={1}
+          max={365}
+          format={t.selectors.intervalUnit}
+        />
+      </ListRow>
+      <ListRow className="flex-col items-start gap-3 py-4">
+        <span className="text-subhead font-medium text-label">{t.selectors.ownerLabel}</span>
+        <MemberPicker
+          label={t.selectors.ownerLabel}
+          members={members}
+          value={owner}
+          onValueChange={setOwner}
+        />
+      </ListRow>
+      <ListRow className="flex-col items-stretch gap-4 py-4">
+        <div className="flex flex-col gap-1.5">
+          <span className="text-subhead font-medium text-label">{fr.weights.execution}</span>
+          <WeightPicker
+            label={fr.weights.execution}
+            value={execution}
+            onValueChange={setExecution}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-subhead font-medium text-label">{fr.weights.thinking}</span>
+          <WeightPicker label={fr.weights.thinking} value={thinking} onValueChange={setThinking} />
+        </div>
+      </ListRow>
     </ListSection>
   );
 }

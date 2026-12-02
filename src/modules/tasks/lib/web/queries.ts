@@ -1,6 +1,6 @@
 import { queryOptions, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../../../web/lib/api";
-import type { TasksPayload } from "../../index";
+import type { NewTaskInput, TaskPatchInput, TasksPayload, TaskView } from "../../index";
 
 /** Les tâches actives du foyer, leur dernière validation et celles du jour (ADR 0015). */
 export const tasksQuery = queryOptions({
@@ -17,6 +17,10 @@ export type CompleteOutcome =
   | { readonly ok: false };
 
 export type CancelOutcome = { readonly ok: boolean };
+
+export type SaveTaskOutcome =
+  | { readonly ok: true; readonly task: TaskView }
+  | { readonly ok: false };
 
 /**
  * Valider (identifiant de validation généré par le client, donc rejouable) et annuler une
@@ -48,6 +52,37 @@ export function useTaskActions() {
         });
         await refresh();
         return { ok: res.ok };
+      } catch {
+        await refresh();
+        return { ok: false };
+      }
+    },
+  };
+}
+
+/** Création et modification d'une tâche : la liste est rafraîchie avant de rendre la main. */
+export function useTaskMutations() {
+  const queryClient = useQueryClient();
+  const refresh = () => queryClient.invalidateQueries({ queryKey: tasksQuery.queryKey });
+
+  return {
+    create: async (json: NewTaskInput): Promise<SaveTaskOutcome> => {
+      try {
+        const res = await api.tasks.$post({ json });
+        await refresh();
+        if (!res.ok) return { ok: false };
+        return { ok: true, task: (await res.json()).task };
+      } catch {
+        await refresh();
+        return { ok: false };
+      }
+    },
+    update: async (taskId: string, json: TaskPatchInput): Promise<SaveTaskOutcome> => {
+      try {
+        const res = await api.tasks[":id"].$patch({ param: { id: taskId }, json });
+        await refresh();
+        if (!res.ok) return { ok: false };
+        return { ok: true, task: (await res.json()).task };
       } catch {
         await refresh();
         return { ok: false };

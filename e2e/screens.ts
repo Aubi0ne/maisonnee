@@ -133,6 +133,17 @@ export const screens: readonly Screen[] = [
     },
   },
   {
+    name: "tache-nouvelle",
+    path: "/",
+    instance: "demo",
+    auth: "alex",
+    prepare: openAndSettle(
+      fr.tasks.newTask,
+      (page) => page.getByRole("dialog", { name: fr.taskForm.createTitle }),
+      fr.today.title,
+    ),
+  },
+  {
     name: "taches",
     path: "/taches",
     instance: "demo",

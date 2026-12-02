@@ -224,3 +224,14 @@ test("le dialogue de confirmation porte un libellé explicite et « Annuler »",
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("status", { name: fr.toast.region })).toContainText(t.confirm.done);
 });
+
+test("le sélecteur d'emoji s'ouvre sans déborder la carte du catalogue", async ({ page }) => {
+  await page.getByRole("button", { name: fr.emoji.choose("🧺") }).click();
+  const grid = page.getByRole("group", { name: fr.emoji.gridLabel });
+  await expect(grid).toBeVisible();
+
+  const box = await grid.boundingBox();
+  if (!box) throw new Error("grille d'emoji sans boîte");
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(393);
+});

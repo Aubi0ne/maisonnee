@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { ScreenContent } from "../../../../web/components/ui/AppShell";
 import { Button } from "../../../../web/components/ui/Button";
@@ -23,6 +24,7 @@ import {
   type TaskView,
 } from "../../index";
 import { tasksQuery, useTaskActions } from "./queries";
+import { useTaskFormSheet } from "./taskFormSheet";
 
 type Scope = "me" | "household";
 
@@ -182,11 +184,20 @@ export function TodayScreen() {
   const [doneOpen, setDoneOpen] = useState(true);
   const inFlight = useRef(new Set<string>());
   const actions = useTaskActions();
+  const form = useTaskFormSheet();
+  const headerActions = (
+    <>
+      <Button variant="plain" aria-label={fr.tasks.newTask} className="px-3" onClick={form.openNew}>
+        <Plus aria-hidden="true" className="size-6" strokeWidth={1.75} />
+      </Button>
+      <MemberAvatar />
+    </>
+  );
 
   if (isPending) {
     return (
       <>
-        <LargeTitle title={fr.today.title} actions={<MemberAvatar />} />
+        <LargeTitle title={fr.today.title} actions={headerActions} />
         <ScreenContent>
           <SkeletonList rows={4} />
         </ScreenContent>
@@ -196,7 +207,7 @@ export function TodayScreen() {
   if (isError || !data) {
     return (
       <>
-        <LargeTitle title={fr.today.title} actions={<MemberAvatar />} />
+        <LargeTitle title={fr.today.title} actions={headerActions} />
         <ErrorState onRetry={() => void refetch()} />
       </>
     );
@@ -256,11 +267,7 @@ export function TodayScreen() {
 
   return (
     <>
-      <LargeTitle
-        title={fr.today.title}
-        subtitle={formatDayLabel(today)}
-        actions={<MemberAvatar />}
-      />
+      <LargeTitle title={fr.today.title} subtitle={formatDayLabel(today)} actions={headerActions} />
       <ScreenContent className="pb-4">
         <SegmentedControl
           label={fr.today.scopeLabel}

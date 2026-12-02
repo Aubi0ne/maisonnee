@@ -141,6 +141,7 @@ export const tasks = sqliteTable(
     startDate: text("start_date").notNull(),
     maxDelayDays: integer("max_delay_days"),
     dueDate: text("due_date"),
+    notes: text("notes"),
     trigger: text("trigger", { enum: ["auto", "manual"] }).notNull(),
     weightExecution: integer("weight_execution").notNull(),
     weightThinking: integer("weight_thinking").notNull(),

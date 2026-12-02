@@ -1,0 +1,584 @@
+import { useQuery } from "@tanstack/react-query";
+import { CircleAlert } from "lucide-react";
+import { useId, useState, type FormEvent } from "react";
+import { Button } from "../../../../web/components/ui/Button";
+import { EmojiPicker } from "../../../../web/components/ui/EmojiPicker";
+import { MemberPicker } from "../../../../web/components/ui/MemberPicker";
+import { SegmentedControl } from "../../../../web/components/ui/SegmentedControl";
+import { Sheet } from "../../../../web/components/ui/Sheet";
+import { Skeleton } from "../../../../web/components/ui/Skeleton";
+import { Stepper } from "../../../../web/components/ui/Stepper";
+import { Switch } from "../../../../web/components/ui/Switch";
+import { TextField } from "../../../../web/components/ui/TextField";
+import { toast } from "../../../../web/components/ui/Toast";
+import { WeekdayPicker } from "../../../../web/components/ui/WeekdayPicker";
+import { WeightPicker } from "../../../../web/components/ui/WeightPicker";
+import { fr } from "../../../../web/lib/i18n/fr";
+import { meQuery } from "../../../auth/web";
+import {
+  TASK_NOTES_MAX,
+  validateTaskDraft,
+  type NewTaskInput,
+  type Schedule,
+  type TaskDraft,
+  type TaskInputFailure,
+  type TaskKind,
+  type TaskMemberView,
+  type TaskPatchInput,
+  type TaskView,
+  type Trigger,
+  type Weekday,
+  type Weight,
+} from "../../index";
+import { tasksQuery, useTaskMutations } from "./queries";
+import { useTaskFormSheet } from "./taskFormSheet";
+
+type ScheduleMode = "none" | "weekdays" | "interval";
+
+const fields = fr.taskForm.fields;
+const errors = fr.taskForm.errors;
+
+/** Le message d'un refus rattaché à la partie « rythme » du formulaire. */
+const MESSAGE_BY_ISSUE: Partial<Record<TaskInputFailure, string>> = {
+  schedule_empty: errors.weekdays,
+  invalid_weekdays: errors.weekdays,
+  invalid_interval: errors.interval,
+  invalid_max_delay: errors.maxDelay,
+  routine_needs_schedule_or_delay: errors.schedule,
+  routine_rule_on_once: errors.schedule,
+  due_date_on_routine: errors.schedule,
+};
+
+const scheduleMessage = (issue: TaskInputFailure | undefined): string | undefined =>
+  issue === undefined ? undefined : MESSAGE_BY_ISSUE[issue];
+
+type FormState = {
+  readonly emoji: string;
+  readonly title: string;
+  readonly notes: string;
+  readonly kind: TaskKind;
+  readonly ownerId: string;
+  readonly scheduleMode: ScheduleMode;
+  readonly weekdays: readonly Weekday[];
+  readonly intervalDays: number;
+  readonly startDate: string;
+  readonly maxDelayEnabled: boolean;
+  readonly maxDelayDays: number;
+  readonly dueDate: string;
+  readonly trigger: Trigger;
+  readonly execution: Weight;
+  readonly thinking: Weight;
+};
+
+type Update = <K extends keyof FormState>(key: K, value: FormState[K]) => void;
+
+function newState(meId: string, today: Temporal.PlainDate): FormState {
+  return {
+    emoji: "🧺",
+    title: "",
+    notes: "",
+    kind: "recurring",
+    ownerId: meId,
+    scheduleMode: "none",
+    weekdays: [],
+    intervalDays: 7,
+    startDate: today.toString(),
+    maxDelayEnabled: false,
+    maxDelayDays: 3,
+    dueDate: "",
+    trigger: "manual",
+    execution: 2,
+    thinking: 2,
+  };
+}
+
+function editState(task: TaskView): FormState {
+  const schedule = task.schedule;
+  return {
+    emoji: task.emoji,
+    title: task.title,
+    notes: task.notes ?? "",
+    kind: task.kind,
+    ownerId: task.ownerId,
+    scheduleMode: schedule?.kind ?? "none",
+    weekdays: schedule?.kind === "weekdays" ? schedule.weekdays : [],
+    intervalDays: schedule?.kind === "interval" ? schedule.days : 7,
+    startDate: task.startDate,
+    maxDelayEnabled: task.maxDelayDays !== null,
+    maxDelayDays: task.maxDelayDays ?? 3,
+    dueDate: task.dueDate ?? "",
+    trigger: task.trigger,
+    execution: task.weights.execution,
+    thinking: task.weights.thinking,
+  };
+}
+
+const scheduleOf = (state: FormState): Schedule | undefined => {
+  if (state.kind !== "recurring") return undefined;
+  if (state.scheduleMode === "weekdays") return { kind: "weekdays", weekdays: state.weekdays };
+  if (state.scheduleMode === "interval") return { kind: "interval", days: state.intervalDays };
+  return undefined;
+};
+
+const draftOf = (state: FormState): TaskDraft => {
+  const schedule = scheduleOf(state);
+  const dueDate =
+    state.kind === "once" && state.dueDate.length > 0
+      ? Temporal.PlainDate.from(state.dueDate)
+      : undefined;
+  const notes = state.notes.trim();
+  return {
+    title: state.title,
+    emoji: state.emoji,
+    kind: state.kind,
+    weights: { execution: state.execution, thinking: state.thinking },
+    ...(notes.length === 0 ? {} : { notes }),
+    ...(schedule === undefined ? {} : { schedule }),
+    ...(state.kind === "recurring" && state.maxDelayEnabled
+      ? { maxDelayDays: state.maxDelayDays }
+      : {}),
+    ...(dueDate === undefined ? {} : { dueDate }),
+  };
+};
+
+const taskBody = (state: FormState): TaskPatchInput => {
+  const notes = state.notes.trim();
+  const schedule = scheduleOf(state);
+  return {
+    title: state.title.trim(),
+    emoji: state.emoji,
+    kind: state.kind,
+    ownerId: state.ownerId,
+    trigger: state.trigger,
+    weights: { execution: state.execution, thinking: state.thinking },
+    notes: notes.length === 0 ? null : notes,
+    ...(state.kind === "recurring"
+      ? {
+          schedule: (schedule ?? null) as TaskPatchInput["schedule"],
+          startDate: state.startDate,
+          maxDelayDays: state.maxDelayEnabled ? state.maxDelayDays : null,
+        }
+      : { dueDate: state.dueDate.length === 0 ? null : state.dueDate }),
+  };
+};
+
+const withKind = (state: FormState, kind: TaskKind): FormState => {
+  if (kind === state.kind) return state;
+  return kind === "once"
+    ? { ...state, kind, scheduleMode: "none", maxDelayEnabled: false }
+    : { ...state, kind, dueDate: "" };
+};
+
+function ErrorLine({ message }: { message: string }) {
+  return (
+    <p className="flex items-start gap-1.5 px-1 text-footnote text-label">
+      <CircleAlert
+        aria-hidden="true"
+        className="mt-px size-4 shrink-0 text-late"
+        strokeWidth={1.75}
+      />
+      {message}
+    </p>
+  );
+}
+
+type NotesFieldProps = {
+  value: string;
+  onChange: (value: string) => void;
+  error: string | undefined;
+};
+
+function NotesField({ value, onChange, error }: NotesFieldProps) {
+  const id = useId();
+  const errorId = `${id}-error`;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="px-1 text-subhead font-medium text-label">
+        {fields.notes}
+      </label>
+      <textarea
+        id={id}
+        value={value}
+        maxLength={TASK_NOTES_MAX}
+        rows={4}
+        placeholder={fields.notesPlaceholder}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        onChange={(event) => onChange(event.target.value)}
+        className="min-h-24 w-full resize-y rounded-field bg-surface-2 px-4 py-3 text-body text-label placeholder:text-label-3 aria-invalid:ring-2 aria-invalid:ring-late aria-invalid:ring-inset"
+      />
+      {error ? (
+        <p id={errorId} className="flex items-start gap-1.5 px-1 text-footnote text-label">
+          <CircleAlert
+            aria-hidden="true"
+            className="mt-px size-4 shrink-0 text-late"
+            strokeWidth={1.75}
+          />
+          {error}
+        </p>
+      ) : null}
+      <p className="px-1 text-right text-footnote text-label-2 tabular-nums">
+        {value.length}/{TASK_NOTES_MAX}
+      </p>
+    </div>
+  );
+}
+
+function TypeSection({
+  editing,
+  kind,
+  onKindChange,
+}: {
+  editing: boolean;
+  kind: TaskKind;
+  onKindChange: (kind: TaskKind) => void;
+}) {
+  if (editing) return null;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="px-1 text-subhead font-medium text-label">{fields.type}</span>
+      <SegmentedControl
+        label={fields.type}
+        options={fields.kind}
+        value={kind}
+        onValueChange={onKindChange}
+      />
+    </div>
+  );
+}
+
+function OwnerSection({
+  members,
+  ownerId,
+  onOwnerChange,
+}: {
+  members: readonly TaskMemberView[];
+  ownerId: string;
+  onOwnerChange: (memberId: string) => void;
+}) {
+  const options = members.map((member) => ({
+    id: member.id,
+    name: member.name,
+    tint: member.tint,
+    ...(member.avatar === null ? {} : { emoji: member.avatar }),
+  }));
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-subhead font-medium text-label">{fields.owner}</span>
+      <MemberPicker
+        label={fields.owner}
+        members={options}
+        value={ownerId}
+        onValueChange={onOwnerChange}
+      />
+      <p className="px-1 text-footnote text-label-2">{fields.ownerHelp}</p>
+    </div>
+  );
+}
+
+function RoutineFields({
+  state,
+  update,
+  issue,
+}: {
+  state: FormState;
+  update: Update;
+  issue: TaskInputFailure | undefined;
+}) {
+  const message = scheduleMessage(issue);
+  return (
+    <div className="flex flex-col gap-3">
+      <span className="text-subhead font-medium text-label">{fields.schedule}</span>
+      <SegmentedControl
+        label={fields.schedule}
+        options={fields.scheduleModes}
+        value={state.scheduleMode}
+        onValueChange={(mode) => update("scheduleMode", mode)}
+      />
+      {state.scheduleMode === "weekdays" ? (
+        <WeekdayPicker
+          value={state.weekdays}
+          onValueChange={(weekdays) => update("weekdays", weekdays)}
+        />
+      ) : null}
+      {state.scheduleMode === "interval" ? (
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="flex flex-col gap-1.5">
+            <span className="px-1 text-subhead font-medium text-label">{fields.interval}</span>
+            <Stepper
+              label={fields.interval}
+              value={state.intervalDays}
+              onValueChange={(days) => update("intervalDays", days)}
+              min={1}
+              max={365}
+              format={fields.intervalUnit}
+            />
+          </div>
+          <TextField
+            label={fields.startDate}
+            type="date"
+            value={state.startDate}
+            onChange={(event) => update("startDate", event.target.value)}
+            className="min-w-40 flex-1"
+          />
+        </div>
+      ) : null}
+      <label className="flex min-h-11 items-center justify-between gap-3 rounded-row bg-surface px-4">
+        <span className="text-body text-label">{fields.maxDelayToggle}</span>
+        <Switch
+          checked={state.maxDelayEnabled}
+          onCheckedChange={(enabled) => update("maxDelayEnabled", enabled)}
+        />
+      </label>
+      {state.maxDelayEnabled ? (
+        <Stepper
+          label={fields.maxDelay}
+          value={state.maxDelayDays}
+          onValueChange={(days) => update("maxDelayDays", days)}
+          min={1}
+          max={365}
+          format={fields.maxDelayUnit}
+        />
+      ) : null}
+      {message ? <ErrorLine message={message} /> : null}
+    </div>
+  );
+}
+
+function TimingSection({
+  state,
+  update,
+  issue,
+}: {
+  state: FormState;
+  update: Update;
+  issue: TaskInputFailure | undefined;
+}) {
+  if (state.kind === "recurring") {
+    return <RoutineFields state={state} update={update} issue={issue} />;
+  }
+  return (
+    <TextField
+      label={fields.dueDate}
+      type="date"
+      value={state.dueDate}
+      onChange={(event) => update("dueDate", event.target.value)}
+      help={fields.dueDateHelp}
+    />
+  );
+}
+
+function TriggerSection({
+  trigger,
+  onChange,
+}: {
+  trigger: Trigger;
+  onChange: (trigger: Trigger) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-subhead font-medium text-label">{fields.trigger}</span>
+      <SegmentedControl
+        label={fields.trigger}
+        options={fields.triggerOptions}
+        value={trigger}
+        onValueChange={onChange}
+      />
+      <p className="px-1 text-footnote text-label-2">{fields.triggerHelp}</p>
+    </div>
+  );
+}
+
+function WeightsSection({
+  execution,
+  thinking,
+  onExecutionChange,
+  onThinkingChange,
+}: {
+  execution: Weight;
+  thinking: Weight;
+  onExecutionChange: (weight: Weight) => void;
+  onThinkingChange: (weight: Weight) => void;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <div className="flex flex-col gap-1.5">
+        <span className="px-1 text-subhead font-medium text-label">{fr.weights.execution}</span>
+        <WeightPicker
+          label={fr.weights.execution}
+          value={execution}
+          onValueChange={onExecutionChange}
+        />
+        <p className="px-1 text-footnote text-label-2">{fr.weights.executionHelp}</p>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <span className="px-1 text-subhead font-medium text-label">{fr.weights.thinking}</span>
+        <WeightPicker
+          label={fr.weights.thinking}
+          value={thinking}
+          onValueChange={onThinkingChange}
+        />
+        <p className="px-1 text-footnote text-label-2">{fr.weights.thinkingHelp}</p>
+      </div>
+    </div>
+  );
+}
+
+type TaskFormProps = {
+  task: TaskView | undefined;
+  members: readonly TaskMemberView[];
+  meId: string;
+  today: Temporal.PlainDate;
+  onDone: () => void;
+};
+
+/** Le formulaire lui-même, remonté à chaque ouverture (`key` côté hôte). */
+function TaskForm({ task, members, meId, today, onDone }: TaskFormProps) {
+  const editing = task !== undefined;
+  const mutations = useTaskMutations();
+  const [state, setState] = useState<FormState>(() =>
+    task === undefined ? newState(meId, today) : editState(task),
+  );
+  const [issue, setIssue] = useState<TaskInputFailure | undefined>();
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const update: Update = (key, value) => {
+    setState((current) => ({ ...current, [key]: value }));
+    setIssue(undefined);
+    setSaveFailed(false);
+  };
+
+  const changeKind = (kind: TaskKind) => {
+    setState((current) => withKind(current, kind));
+    setIssue(undefined);
+    setSaveFailed(false);
+  };
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const problem = validateTaskDraft(draftOf(state));
+    setIssue(problem);
+    setSaveFailed(false);
+    if (problem) return;
+
+    setSaving(true);
+    const body = taskBody(state);
+    const outcome = editing
+      ? await mutations.update(task.id, body)
+      : await mutations.create(body as NewTaskInput);
+    setSaving(false);
+    if (!outcome.ok) {
+      setSaveFailed(true);
+      return;
+    }
+    toast({ message: fr.taskForm.saved });
+    onDone();
+  }
+
+  return (
+    <form
+      noValidate
+      onSubmit={(event) => void submit(event)}
+      className="flex flex-col gap-6 pt-2 pb-6"
+    >
+      <div className="flex flex-wrap items-start gap-3">
+        <EmojiPicker
+          value={state.emoji}
+          onValueChange={(emoji) => update("emoji", emoji)}
+          {...(issue === "invalid_emoji" ? { error: errors.emoji } : {})}
+        />
+        <TextField
+          label={fields.title}
+          value={state.title}
+          onChange={(event) => update("title", event.target.value)}
+          placeholder={fields.titlePlaceholder}
+          help={fields.titleHelp}
+          maxLength={80}
+          showCounter
+          autoComplete="off"
+          className="min-w-0 flex-1"
+          {...(issue === "invalid_title" ? { error: errors.title } : {})}
+        />
+      </div>
+
+      <TypeSection editing={editing} kind={state.kind} onKindChange={changeKind} />
+      <OwnerSection
+        members={members}
+        ownerId={state.ownerId}
+        onOwnerChange={(ownerId) => update("ownerId", ownerId)}
+      />
+      <TimingSection state={state} update={update} issue={issue} />
+      <TriggerSection trigger={state.trigger} onChange={(trigger) => update("trigger", trigger)} />
+      <WeightsSection
+        execution={state.execution}
+        thinking={state.thinking}
+        onExecutionChange={(execution) => update("execution", execution)}
+        onThinkingChange={(thinking) => update("thinking", thinking)}
+      />
+      <NotesField
+        value={state.notes}
+        onChange={(notes) => update("notes", notes)}
+        error={issue === "invalid_notes" ? errors.notes : undefined}
+      />
+
+      {saveFailed ? (
+        <p role="alert" className="flex items-start gap-1.5 px-1 text-footnote text-label">
+          <CircleAlert
+            aria-hidden="true"
+            className="mt-px size-4 shrink-0 text-late"
+            strokeWidth={1.75}
+          />
+          {errors.fail}
+        </p>
+      ) : null}
+
+      <Button type="submit" loading={saving} className="w-full">
+        {saving ? fr.taskForm.saving : fr.taskForm.save}
+      </Button>
+    </form>
+  );
+}
+
+const editingTarget = (target: string | undefined): string | undefined =>
+  target === undefined || target === "nouvelle" ? undefined : target;
+
+/**
+ * La sheet de création/édition, montée une fois par la coquille de l'app : `?tache=nouvelle` ou
+ * `?tache=<id>`. Les membres proposés sont les actifs du foyer ; le type n'est pas modifiable après
+ * création.
+ */
+export function TaskFormHost() {
+  const form = useTaskFormSheet();
+  const { data: me } = useQuery(meQuery);
+  const { data } = useQuery(tasksQuery);
+  const editingId = editingTarget(form.target);
+  const task =
+    editingId === undefined ? undefined : data?.tasks.find((entry) => entry.id === editingId);
+  const ready = data !== undefined && me != null && (editingId === undefined || task !== undefined);
+  const title = editingId === undefined ? fr.taskForm.createTitle : fr.taskForm.editTitle;
+
+  return (
+    <Sheet
+      open={form.open}
+      onOpenChange={(open) => {
+        if (!open) form.close();
+      }}
+      title={title}
+      detents={["large"]}
+    >
+      {ready ? (
+        <TaskForm
+          key={`${form.target}-${task?.id ?? "new"}`}
+          task={task}
+          members={data.members.filter((member) => !member.removed)}
+          meId={me.member.id}
+          today={Temporal.PlainDate.from(data.today)}
+          onDone={form.close}
+        />
+      ) : (
+        <Skeleton className="mt-2 h-64 w-full rounded-row" />
+      )}
+    </Sheet>
+  );
+}
