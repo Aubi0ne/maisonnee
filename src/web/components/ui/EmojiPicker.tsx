@@ -62,7 +62,7 @@ export function EmojiPicker({
     focusEmoji(next);
   }
 
-  function handlePanelKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+  function handlePanelKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.key !== "Escape") return;
     event.preventDefault();
     event.stopPropagation();
@@ -82,6 +82,7 @@ export function EmojiPicker({
           aria-label={fr.emoji.choose(value)}
           aria-describedby={error ? errorId : undefined}
           onClick={() => setOpen((current) => !current)}
+          onKeyDown={open ? handlePanelKeyDown : undefined}
           className="inline-flex size-12 shrink-0 items-center justify-center gap-0.5 rounded-field bg-surface-2 text-title-3"
         >
           <span aria-hidden="true">{value}</span>
@@ -112,7 +113,7 @@ export function EmojiPicker({
         <div
           id={gridId}
           onKeyDown={handlePanelKeyDown}
-          className="flex w-full min-w-0 basis-full flex-col gap-3 rounded-row bg-surface-2 p-3 shadow-1"
+          className="order-last flex w-full min-w-0 basis-full flex-col gap-3 rounded-row bg-surface-2 p-3 shadow-1"
         >
           <div
             role="group"

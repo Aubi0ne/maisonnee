@@ -114,14 +114,25 @@ test("le sélecteur d'emoji s'ouvre sans déborder et Échap ne ferme que lui", 
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(393);
 
-  // La ligne icône + titre garde sa largeur : le panneau passe sous elle.
+  // La ligne icône + titre garde sa largeur et reste au-dessus du panneau.
   const titleBox = await dialog.getByLabel(fields.title).boundingBox();
   expect(titleBox?.width ?? 0).toBeGreaterThan(120);
+  expect(titleBox?.y ?? 0).toBeLessThan(box.y);
 
   // Cibles de catégories ≥ 44 px (WCAG 2.2 AA).
   const categoryBox = await dialog.getByRole("button", { name: "Maison" }).boundingBox();
   expect(categoryBox?.height ?? 0).toBeGreaterThanOrEqual(44);
 
+  // Échap juste après l'ouverture : le focus est encore sur le déclencheur.
+  await expect(trigger).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(grid).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(trigger).toBeFocused();
+
+  // Rouverte : Échap depuis un emoji ferme aussi le seul sélecteur.
+  await trigger.click();
+  await expect(grid).toBeVisible();
   await dialog.getByRole("button", { name: fr.profile.avatar.emoji("🏠") }).click();
   const selected = dialog.getByRole("button", { name: fr.emoji.choose("🏠") });
   await expect(selected).toBeVisible();
