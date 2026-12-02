@@ -112,7 +112,7 @@ export async function createTempDatabase(
         recoveryLinkFor,
       );
     } finally {
-      storage.close();
+      storage.close(true);
     }
   } catch (error) {
     cleanup();

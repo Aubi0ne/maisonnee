@@ -61,7 +61,7 @@ export type Storage = HealthSection &
 
 export type OpenedStorage = Storage & {
   /** Ferme la base : toute opération ultérieure échoue. */
-  readonly close: () => void;
+  readonly close: (throwOnError?: boolean) => void;
 };
 
 /** Ouvre la base SQLite, applique pragmas et migrations versionnées, et renvoie le stockage. */
@@ -74,6 +74,6 @@ export function openStorage(path: string): OpenedStorage {
     ...invitationSection(db),
     ...recoverySection(db),
     ...tasksSection(db),
-    close: () => sqlite.close(),
+    close: (throwOnError) => sqlite.close(throwOnError),
   };
 }

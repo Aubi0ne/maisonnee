@@ -122,6 +122,9 @@ export const fr = {
     save: "Enregistrer",
     saving: "Enregistrement…",
     saved: "Tâche enregistrée",
+    loadFailed: "Le formulaire n’a pas pu être chargé. Réessaie dans un instant.",
+    retry: "Réessayer",
+    notFound: "Cette tâche n’existe plus.",
     fields: {
       title: "Titre",
       titlePlaceholder: "Ex. Arroser les plantes",
@@ -161,6 +164,8 @@ export const fr = {
       notes: "Ces notes sont un peu longues : 500 caractères au plus.",
       emoji: "Choisis une icône emoji.",
       weight: "Le poids reste entre 1 et 3.",
+      owner: "Choisis un membre du foyer.",
+      access: "Tu n’as pas accès à cette tâche.",
       schedule: "Choisis un rythme ou un délai max.",
       weekdays: "Choisis au moins un jour.",
       interval: "L’intervalle va de 1 à 365 jours.",

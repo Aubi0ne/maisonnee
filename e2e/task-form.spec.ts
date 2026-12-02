@@ -106,6 +106,97 @@ test("modifier une tâche existante, sans pouvoir changer son type", async ({ pa
   await expect(page.getByText("Réparer le vélo de Sam")).toBeVisible();
 });
 
+test("vider la date de départ d'un intervalle laisse le serveur appliquer aujourd'hui", async ({
+  page,
+}) => {
+  const dialog = await openNewTask(page);
+  await dialog.getByLabel(fields.title).fill("Arroser le ficus");
+  await dialog.getByRole("radio", { name: "Intervalle", exact: true }).click();
+  await dialog.getByLabel(fields.startDate).fill("");
+
+  await save(page, dialog);
+
+  await expect(
+    page.getByRole("button", { name: fr.today.complete("Arroser le ficus"), exact: true }),
+  ).toBeVisible();
+});
+
+test("passer une routine à l'intervalle réinitialise la date de départ à aujourd'hui", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const created = await page.evaluate(async () => {
+    const res = await fetch("/api/tasks", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: "Nettoyer le four",
+        emoji: "🧽",
+        kind: "recurring",
+        schedule: { kind: "weekdays", weekdays: [1] },
+        startDate: "2026-11-01",
+      }),
+    });
+    return { status: res.status, body: (await res.json()) as { task?: { id: string } } };
+  });
+  expect(created.status).toBe(201);
+  const taskId = created.body.task?.id;
+  if (taskId === undefined) throw new Error("Tâche créée sans identifiant.");
+
+  await page.goto(`/?tache=${taskId}`);
+  const dialog = page.getByRole("dialog", { name: fr.taskForm.editTitle });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("radio", { name: "Intervalle", exact: true }).click();
+
+  await expect(dialog.getByLabel(fields.startDate)).toHaveValue("2026-11-24");
+});
+
+test("un lien vers une tâche absente affiche un état explicite, pas un squelette", async ({
+  page,
+}) => {
+  await page.goto("/?tache=tache-inconnue");
+
+  const dialog = page.getByRole("dialog", { name: fr.taskForm.editTitle });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText(fr.taskForm.notFound)).toBeVisible();
+});
+
+test("une erreur de chargement du formulaire propose de réessayer", async ({ page }) => {
+  await page.route("**/api/tasks", (route) => route.abort());
+  await page.goto("/?tache=nouvelle");
+
+  const dialog = page.getByRole("dialog", { name: fr.taskForm.createTitle });
+  await expect(dialog.getByText(fr.taskForm.loadFailed)).toBeVisible({ timeout: 15_000 });
+
+  await page.unroute("**/api/tasks");
+  await dialog.getByRole("button", { name: fr.taskForm.retry }).click();
+  await expect(dialog.getByLabel(fields.title)).toBeVisible();
+});
+
+test("un refus serveur ciblé affiche le message de son code, pas le message générique", async ({
+  page,
+}) => {
+  await page.route("**/api/tasks", async (route) => {
+    if (route.request().method() === "POST") {
+      await route.fulfill({
+        status: 400,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "invalid_owner" }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  const dialog = await openNewTask(page);
+  await dialog.getByLabel(fields.title).fill("Ranger le garage");
+  await dialog.getByRole("switch", { name: fields.maxDelayToggle }).click();
+  await dialog.getByRole("button", { name: fr.taskForm.save }).click();
+
+  await expect(dialog.getByText(fr.taskForm.errors.owner)).toBeVisible();
+  await expect(dialog.getByText(fr.taskForm.errors.fail)).toHaveCount(0);
+});
+
 test("le sélecteur d'emoji s'ouvre sans déborder et Échap ne ferme que lui", async ({ page }) => {
   const dialog = await openNewTask(page);
   const trigger = dialog.getByRole("button", { name: fr.emoji.choose("🧺") });
