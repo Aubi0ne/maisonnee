@@ -12,6 +12,7 @@ process.exit(
     command("format", [bin("oxfmt"), "--check"], 5_000),
     command("types", [bin("tsc"), "-p", "."], 15_000),
     command("seams", ["bun", "run", "--silent", "seams"], 10_000),
+    command("features", ["bun", "run", "--silent", "features"], 5_000),
     composeStep(),
     { name: "adr", budgetMs: 5_000, run: () => adrStep() },
     command("tests", ["bun", "test"], 60_000),

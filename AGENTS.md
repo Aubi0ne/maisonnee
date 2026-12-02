@@ -8,6 +8,8 @@ OpenCode…) ; `CLAUDE.md` ne fait que l'importer.
 - Langage du domaine : `GLOSSARY.md` (UI en français, code en anglais ; ne jamais employer un terme _Avoid_).
 - Décisions : `docs/adr/` (append-only). Stack figée par les ADR 0001-0011 : ne pas en changer sans
   nouvel ADR.
+- Contrat d'architecture pour les agents : `docs/architecture-contract.md` (règles, mécanisation,
+  dette assumée). Cartes de preuve par écran : `docs/features/` (`bun run features`).
 - Forme du code, propriétaires, tests : `docs/coding-standards.md`. Exceptions de lint :
   `docs/lint-opt-outs.md`.
 - Design : `docs/design/DESIGN.md`, tokens `docs/design/tokens.css`, maquettes `docs/design/mockups/`.
