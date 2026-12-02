@@ -33,7 +33,7 @@ test("créer une routine à délai max seul la fait apparaître immédiatement d
   await save(page, dialog);
 
   await expect(
-    page.getByRole("button", { name: fr.today.complete("Aérer le salon") }),
+    page.getByRole("button", { name: fr.today.complete("Aérer le salon"), exact: true }),
   ).toBeVisible();
 });
 
@@ -50,7 +50,7 @@ test("une routine prévue un mercredi apparaît dans Demain, jamais dans À fair
   const early = page.getByRole("button", { name: fr.today.completeEarly("Sortir le compost") });
   await expect(early).toBeVisible();
   await expect(
-    page.getByRole("button", { name: fr.today.complete("Sortir le compost") }),
+    page.getByRole("button", { name: fr.today.complete("Sortir le compost"), exact: true }),
   ).toHaveCount(0);
 });
 
@@ -64,7 +64,7 @@ test("refuser une routine sans rythme ni délai max avec un message clair", asyn
 
   await dialog.getByRole("button", { name: fr.common.cancel }).click();
   await expect(
-    page.getByRole("button", { name: fr.today.complete("Routine sans règle") }),
+    page.getByRole("button", { name: fr.today.complete("Routine sans règle"), exact: true }),
   ).toHaveCount(0);
 });
 
@@ -77,7 +77,7 @@ test("créer une ponctuelle avec une échéance", async ({ page }) => {
   await save(page, dialog);
 
   await expect(
-    page.getByRole("button", { name: fr.today.complete("Ramener les bouteilles") }),
+    page.getByRole("button", { name: fr.today.complete("Ramener les bouteilles"), exact: true }),
   ).toBeVisible();
 });
 

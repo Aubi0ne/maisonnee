@@ -140,7 +140,7 @@ export const fr = {
       scheduleModes: [
         { value: "none", label: "Aucun" },
         { value: "weekdays", label: "Jours" },
-        { value: "interval", label: "Tous les N jours" },
+        { value: "interval", label: "Intervalle" },
       ],
       interval: "Intervalle",
       intervalUnit: (days: number) => `${days} j`,
