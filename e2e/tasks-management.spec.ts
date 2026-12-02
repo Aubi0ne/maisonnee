@@ -78,7 +78,7 @@ test("un tap sur le corps d'une ligne d'Aujourd'hui ouvre la fiche sans valider"
   ).toBeVisible();
 });
 
-test("la fiche ouverte depuis Tâches montre l'activité et « Modifier » ouvre le formulaire", async ({
+test("la fiche ouverte depuis Tâches montre notes et activité, et « Modifier » ouvre le formulaire pré-rempli", async ({
   page,
 }) => {
   await page.goto("/taches");
@@ -86,6 +86,11 @@ test("la fiche ouverte depuis Tâches montre l'activité et « Modifier » ouvre
 
   const fiche = sheet(page);
   await expect(fiche.getByText("3 jours")).toBeVisible();
+  await expect(
+    fiche
+      .getByRole("region", { name: fr.taskSheet.notes })
+      .getByText("Ramasser les câbles du salon avant de le lancer."),
+  ).toBeVisible();
   const activity = fiche.getByRole("region", { name: fr.taskSheet.activity });
   // Validation seedée du samedi (d'autres parcours valident et annulent Roomba aujourd'hui).
   await expect(activity.getByText("Sam. 21 nov. 09:00")).toBeVisible();
@@ -95,6 +100,30 @@ test("la fiche ouverte depuis Tâches montre l'activité et « Modifier » ouvre
   await expect(fiche).toBeHidden();
   await expect(page).toHaveURL(/[?&]tache=[0-9a-f-]+/);
   await expect(page).not.toHaveURL(/fiche=/);
+
+  const form = page.getByRole("dialog", { name: fr.taskForm.editTitle });
+  await expect(form).toBeVisible();
+  await expect(form.getByLabel(fr.taskForm.fields.title)).toHaveValue("Lancer le Roomba");
+  await expect(form.getByLabel(fr.taskForm.fields.notes)).toHaveValue(
+    "Ramasser les câbles du salon avant de le lancer.",
+  );
+
+  // Fermer le formulaire sans enregistrer revient à l'onglet, sans fiche ni formulaire.
+  await form.getByRole("button", { name: fr.common.cancel }).click();
+  await expect(form).toBeHidden();
+  await expect(fiche).toBeHidden();
+  await expect(page).toHaveURL(/\/taches$/);
+});
+
+test("le + de l'onglet Tâches ouvre le formulaire de création", async ({ page }) => {
+  await page.goto("/taches");
+  await page.getByRole("button", { name: fr.tasks.newTask }).click();
+  const form = page.getByRole("dialog", { name: fr.taskForm.createTitle });
+  await expect(form).toBeVisible();
+  await expect(form.getByLabel(fr.taskForm.fields.title)).toHaveValue("");
+  await form.getByRole("button", { name: fr.common.cancel }).click();
+  await expect(form).toBeHidden();
+  await expect(page).toHaveURL(/\/taches$/);
 });
 
 test("une validation du jour s'annule depuis l'activité de la fiche", async ({ page }) => {
