@@ -25,6 +25,8 @@ import {
 } from "../../index";
 import { tasksQuery, useTaskActions } from "./queries";
 import { useTaskFormSheet } from "./taskFormSheet";
+import { TaskSheet } from "./TaskSheet";
+import { useTaskSheet } from "./taskSheet";
 
 type Scope = "me" | "household";
 
@@ -133,6 +135,8 @@ type TaskGroupProps = {
   expanded?: boolean;
   actionLabel: (title: string) => string;
   onAction: (entry: Entry) => void;
+  /** Tap sur le corps de la ligne : ouvre la fiche tâche, sans valider. */
+  onOpen: (taskId: string) => void;
 };
 
 function TaskGroup({
@@ -148,6 +152,7 @@ function TaskGroup({
   expanded,
   actionLabel,
   onAction,
+  onOpen,
 }: TaskGroupProps) {
   if (entries.length === 0) return null;
   return (
@@ -170,6 +175,8 @@ function TaskGroup({
           overdue={overdue}
           actionLabel={actionLabel(entry.task.title)}
           onAction={() => onAction(entry)}
+          openLabel={fr.taskList.open(entry.task.title)}
+          onOpen={() => onOpen(entry.task.id)}
         />
       ))}
     </ListSection>
@@ -193,6 +200,7 @@ export function TodayScreen() {
       <MemberAvatar />
     </>
   );
+  const sheet = useTaskSheet();
 
   if (isPending) {
     return (
@@ -287,6 +295,7 @@ export function TodayScreen() {
           overdue
           actionLabel={fr.today.complete}
           onAction={(entry) => void complete(entry)}
+          onOpen={sheet.show}
         />
         <TaskGroup
           title={fr.today.sections.due}
@@ -296,6 +305,7 @@ export function TodayScreen() {
           members={membersById}
           actionLabel={fr.today.complete}
           onAction={(entry) => void complete(entry)}
+          onOpen={sheet.show}
         />
         <TaskGroup
           title={fr.today.sections.done}
@@ -308,6 +318,7 @@ export function TodayScreen() {
           expanded={doneOpen}
           actionLabel={fr.today.cancel}
           onAction={(entry) => void cancel(entry)}
+          onOpen={sheet.show}
         />
         <TaskGroup
           title={fr.today.sections.tomorrow}
@@ -316,6 +327,7 @@ export function TodayScreen() {
           members={membersById}
           actionLabel={fr.today.completeEarly}
           onAction={(entry) => void complete(entry)}
+          onOpen={sheet.show}
         />
         {!hasSections ? (
           <div className="flex flex-1 items-center justify-center py-10">
@@ -327,6 +339,7 @@ export function TodayScreen() {
           </div>
         ) : null}
       </ScreenContent>
+      <TaskSheet />
     </>
   );
 }

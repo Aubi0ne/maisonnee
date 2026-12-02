@@ -148,7 +148,28 @@ export const screens: readonly Screen[] = [
     path: "/taches",
     instance: "demo",
     auth: "alex",
-    prepare: title(fr.tasks.title),
+    fullPage: true,
+    prepare: async (page) => {
+      await title(fr.tasks.title)(page);
+      await page.getByRole("button", { name: fr.taskList.open("Réparer le vélo") }).waitFor();
+    },
+  },
+  {
+    name: "fiche-tache",
+    path: "/taches",
+    instance: "demo",
+    auth: "alex",
+    prepare: async (page) => {
+      await openAndSettle(
+        fr.taskList.open("Lancer le Roomba"),
+        (current) => current.getByRole("dialog", { name: fr.taskSheet.title }),
+        fr.tasks.title,
+      )(page);
+      await page
+        .getByRole("dialog", { name: fr.taskSheet.title })
+        .getByText(fr.taskSheet.validatedBy("Alex"))
+        .waitFor();
+    },
   },
   {
     name: "agenda",
