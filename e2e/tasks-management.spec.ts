@@ -15,6 +15,9 @@ const toast = (page: Page) => page.getByRole("status", { name: fr.toast.region }
 
 async function openFinished(page: Page) {
   const toggle = page.getByRole("button", { name: fr.taskList.finished });
+  // Après un rechargement, le toggle n'existe qu'une fois les tâches chargées : sur un runner lent,
+  // l'assertion d'attribut partait avant le rendu et échouait en 5 s (flake de #33).
+  await expect(toggle).toBeVisible({ timeout: 10_000 });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
