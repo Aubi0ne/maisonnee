@@ -17,6 +17,7 @@ export type Weight = 1 | 2 | 3;
 export const MAX_INTERVAL_DAYS = 365;
 export const MAX_DELAY_DAYS = 365;
 export const TASK_TITLE_MAX = 80;
+export const TASK_NOTES_MAX = 500;
 
 /** Rythme : jours de semaine fixes, ou tous les N jours ancrés sur `Task.startDate`. */
 export type Schedule =
@@ -52,6 +53,8 @@ export type Task = {
   readonly maxDelayDays?: number | undefined;
   /** Échéance d'une ponctuelle : à partir de ce jour, elle est due. */
   readonly dueDate?: Temporal.PlainDate | undefined;
+  /** Précisions libres (≤ 500 caractères), absentes quand vides. */
+  readonly notes?: string | undefined;
   readonly trigger: Trigger;
   readonly weights: Weights;
   readonly createdAt: Temporal.Instant;
@@ -220,7 +223,19 @@ function maxDelayIssue(maxDelay: number | undefined): TaskRuleFailure | undefine
     : "invalid_max_delay";
 }
 
-function validateRoutine(task: Task): TaskRuleFailure | undefined {
+/** La forme minimale d'une tâche, sans son identité ni son owner (validation partagée). */
+export type TaskShape = {
+  readonly kind: TaskKind;
+  readonly schedule?: Schedule | undefined;
+  readonly maxDelayDays?: number | undefined;
+  readonly dueDate?: Temporal.PlainDate | undefined;
+};
+
+/** La première règle de rythme violée pour cette forme, `undefined` si elle est valide. */
+export function taskRuleIssue(task: TaskShape): TaskRuleFailure | undefined {
+  if (task.kind === "once") {
+    return task.schedule || task.maxDelayDays !== undefined ? "routine_rule_on_once" : undefined;
+  }
   if (task.dueDate) return "due_date_on_routine";
   if (!task.schedule && task.maxDelayDays === undefined) {
     return "routine_needs_schedule_or_delay";
@@ -230,10 +245,7 @@ function validateRoutine(task: Task): TaskRuleFailure | undefined {
 
 /** La première règle de forme violée, `undefined` si la tâche est valide. */
 export function validateTaskRule(task: Task): TaskRuleFailure | undefined {
-  if (task.kind === "once") {
-    return task.schedule || task.maxDelayDays !== undefined ? "routine_rule_on_once" : undefined;
-  }
-  return validateRoutine(task);
+  return taskRuleIssue(task);
 }
 
 export function validateWeights(weights: Weights): "invalid_weight" | undefined {
@@ -242,6 +254,55 @@ export function validateWeights(weights: Weights): "invalid_weight" | undefined 
   )
     ? undefined
     : "invalid_weight";
+}
+
+/** Les champs d'un formulaire de tâche, avant de lui donner son identité et son foyer. */
+export type TaskDraft = {
+  readonly title: string;
+  readonly notes?: string | undefined;
+  readonly emoji: string;
+  readonly kind: TaskKind;
+  readonly schedule?: Schedule | undefined;
+  readonly maxDelayDays?: number | undefined;
+  readonly dueDate?: Temporal.PlainDate | undefined;
+  readonly weights: Weights;
+};
+
+export type TaskInputFailure =
+  | "invalid_title"
+  | "invalid_notes"
+  | "invalid_emoji"
+  | "invalid_weight"
+  | TaskRuleFailure;
+
+const graphemeSegments = new Intl.Segmenter("fr", { granularity: "grapheme" });
+
+const graphemeCount = (value: string): number => Array.from(graphemeSegments.segment(value)).length;
+
+/**
+ * Une icône de tâche : exactement un graphème qui contient un pictogramme, sans lettre ni chiffre.
+ * Refuse le texte libre (« Lessive ») et les emoji collés.
+ */
+export function isTaskEmoji(value: string): boolean {
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || graphemeCount(trimmed) !== 1) return false;
+  if (/[\p{L}\p{N}]/u.test(trimmed)) return false;
+  return /[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(trimmed);
+}
+
+/**
+ * Les bornes du formulaire, côté domaine : titre rogné (1–80), notes (≤ 500), une icône emoji,
+ * poids 1–3 et règle routine/ponctuelle. L'appartenance de l'owner au foyer se vérifie au serveur.
+ */
+export function validateTaskDraft(draft: TaskDraft): TaskInputFailure | undefined {
+  const title = draft.title.trim();
+  if (graphemeCount(title) === 0 || graphemeCount(title) > TASK_TITLE_MAX) return "invalid_title";
+  const notes = draft.notes?.trim() ?? "";
+  if (graphemeCount(notes) > TASK_NOTES_MAX) return "invalid_notes";
+  const weight = validateWeights(draft.weights);
+  if (weight) return weight;
+  if (!isTaskEmoji(draft.emoji)) return "invalid_emoji";
+  return taskRuleIssue(draft);
 }
 
 // ── État dérivé ──────────────────────────────────────────────────────────────
@@ -633,6 +694,7 @@ export function summarizeToday(states: readonly TaskState[]): TodaySummary {
 export type NewTask = {
   readonly ownerId: string;
   readonly title: string;
+  readonly notes?: string | undefined;
   readonly emoji: string;
   readonly kind: TaskKind;
   readonly schedule?: Schedule | undefined;
@@ -682,6 +744,7 @@ export type TaskView = {
   readonly scheduleEffectiveFrom: string;
   readonly maxDelayDays: number | null;
   readonly dueDate: string | null;
+  readonly notes: string | null;
   readonly createdAt: string;
   /** Dernière validation non annulée, quel que soit son âge. */
   readonly lastCompletion: CompletionView | null;
@@ -738,6 +801,7 @@ export function taskFromView(view: TaskView): Task {
     scheduleEffectiveFrom: Temporal.PlainDate.from(view.scheduleEffectiveFrom),
     ...(view.maxDelayDays === null ? {} : { maxDelayDays: view.maxDelayDays }),
     ...(view.dueDate === null ? {} : { dueDate: Temporal.PlainDate.from(view.dueDate) }),
+    ...(view.notes === null ? {} : { notes: view.notes }),
     trigger: view.trigger,
     weights: view.weights,
     createdAt: Temporal.Instant.from(view.createdAt),
@@ -770,3 +834,64 @@ export function taskStateFromView(
 /** `POST /api/tasks/:id/complete` : identifiant de validation généré par le client. */
 export const CompleteInput = z.object({ id: z.uuid() }).strict();
 export type CompleteInput = z.infer<typeof CompleteInput>;
+
+// ── Contrat d'écriture (POST /api/tasks, PATCH /api/tasks/:id) ──────────────
+
+const plainDateInput = z.string().refine(
+  (value) => {
+    try {
+      Temporal.PlainDate.from(value);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  { message: "invalid_date" },
+);
+
+export const ScheduleInput = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("weekdays"), weekdays: z.array(z.number().int()) }).strict(),
+  z.object({ kind: z.literal("interval"), days: z.number().int() }).strict(),
+]);
+
+export const WeightsInput = z
+  .object({ execution: z.number().int(), thinking: z.number().int() })
+  .strict();
+
+/** Corps de `POST /api/tasks` : le serveur applique les défauts (owner = créateur, 2/2, manuel). */
+export const NewTaskInput = z
+  .object({
+    title: z.string(),
+    notes: z.string().nullish(),
+    emoji: z.string(),
+    kind: z.enum(["recurring", "once"]),
+    ownerId: z.string().min(1).optional(),
+    schedule: ScheduleInput.nullish(),
+    startDate: plainDateInput.nullish(),
+    maxDelayDays: z.number().int().nullish(),
+    dueDate: plainDateInput.nullish(),
+    trigger: z.enum(["auto", "manual"]).optional(),
+    weights: WeightsInput.optional(),
+  })
+  .strict();
+
+export type NewTaskInput = z.infer<typeof NewTaskInput>;
+
+/** Corps de `PATCH /api/tasks/:id` : seuls les champs présents changent ; `null` efface. */
+export const TaskPatchInput = z
+  .object({
+    title: z.string().optional(),
+    notes: z.string().nullish(),
+    emoji: z.string().optional(),
+    kind: z.enum(["recurring", "once"]).optional(),
+    ownerId: z.string().min(1).optional(),
+    schedule: ScheduleInput.nullish(),
+    startDate: plainDateInput.nullish(),
+    maxDelayDays: z.number().int().nullish(),
+    dueDate: plainDateInput.nullish(),
+    trigger: z.enum(["auto", "manual"]).optional(),
+    weights: WeightsInput.optional(),
+  })
+  .strict();
+
+export type TaskPatchInput = z.infer<typeof TaskPatchInput>;

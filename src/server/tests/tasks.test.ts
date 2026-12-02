@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { taskStateFromView, type TasksPayload } from "../../modules/tasks";
+import {
+  TASK_NOTES_MAX,
+  TASK_TITLE_MAX,
+  taskStateFromView,
+  type TasksPayload,
+  type TaskView,
+} from "../../modules/tasks";
 import {
   addMember,
   addTestCompletion,
@@ -340,4 +346,239 @@ test("GET /api/tasks préserve la couverture d'une validation anticipée faite l
     nextOccurrence: clientState.nextOccurrence?.toString() ?? null,
     maxDueDate: clientState.maxDueDate?.toString() ?? null,
   }).toEqual(view.state);
+});
+
+const createTaskApi = (t: TestApp, cookie: string, json: unknown) =>
+  t.send("/api/tasks", { method: "POST", cookie, json });
+
+const patchTaskApi = (t: TestApp, cookie: string, taskId: string, json: unknown) =>
+  t.send(`/api/tasks/${taskId}`, { method: "PATCH", cookie, json });
+
+test("POST /api/tasks crée une routine pour le membre connecté avec les défauts du domaine", async () => {
+  const { t, alex } = await household();
+
+  const res = await createTaskApi(t, alex.cookie, {
+    title: "  Aérer le salon  ",
+    emoji: "🪟",
+    kind: "recurring",
+    maxDelayDays: 3,
+  });
+
+  expect(res.status).toBe(201);
+  const { task } = (await res.json()) as { task: TaskView };
+  expect(task).toMatchObject({
+    title: "Aérer le salon",
+    emoji: "🪟",
+    kind: "recurring",
+    ownerId: alex.id,
+    trigger: "manual",
+    weights: { execution: 2, thinking: 2 },
+    schedule: null,
+    startDate: "2026-11-24",
+    scheduleEffectiveFrom: "2026-11-24",
+    maxDelayDays: 3,
+    dueDate: null,
+    notes: null,
+  });
+  expect(task.state.section).toBe("todo");
+
+  const payload = await tasksOf(t, alex.cookie);
+  expect(payload.tasks.map((entry) => entry.id)).toEqual([task.id]);
+});
+
+test("POST /api/tasks crée une ponctuelle avec échéance, notes et owner explicite", async () => {
+  const { t, alex, sam } = await household();
+
+  const res = await createTaskApi(t, alex.cookie, {
+    title: "Réparer la porte",
+    emoji: "🚪",
+    kind: "once",
+    ownerId: sam.memberId,
+    dueDate: "2026-11-25",
+    notes: "Le loquet frotte",
+    trigger: "auto",
+    weights: { execution: 3, thinking: 1 },
+  });
+
+  expect(res.status).toBe(201);
+  const { task } = (await res.json()) as { task: TaskView };
+  expect(task).toMatchObject({
+    kind: "once",
+    ownerId: sam.memberId,
+    dueDate: "2026-11-25",
+    notes: "Le loquet frotte",
+    trigger: "auto",
+    weights: { execution: 3, thinking: 1 },
+    schedule: null,
+    maxDelayDays: null,
+  });
+  expect(task.state.section).toBe("tomorrow");
+});
+
+test("POST /api/tasks refuse les entrées hors bornes et les règles violées", async () => {
+  const { t, alex } = await household();
+
+  const cases: readonly { readonly json: Record<string, unknown>; readonly error: string }[] = [
+    { json: { title: "   " }, error: "invalid_title" },
+    { json: { title: "a".repeat(TASK_TITLE_MAX + 1) }, error: "invalid_title" },
+    { json: { notes: "a".repeat(TASK_NOTES_MAX + 1) }, error: "invalid_notes" },
+    { json: { emoji: "Lessive" }, error: "invalid_emoji" },
+    {
+      json: { maxDelayDays: undefined, schedule: undefined },
+      error: "routine_needs_schedule_or_delay",
+    },
+    { json: { schedule: { kind: "interval", days: 0 } }, error: "invalid_interval" },
+    { json: { maxDelayDays: 366 }, error: "invalid_max_delay" },
+    { json: { weights: { execution: 4, thinking: 2 } }, error: "invalid_weight" },
+    { json: { ownerId: crypto.randomUUID() }, error: "invalid_owner" },
+  ];
+
+  for (const entry of cases) {
+    const res = await createTaskApi(t, alex.cookie, {
+      title: "Lessive",
+      emoji: "🧺",
+      kind: "recurring",
+      schedule: { kind: "weekdays", weekdays: [2] },
+      ...entry.json,
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: entry.error });
+  }
+
+  const onceWithRhythm = await createTaskApi(t, alex.cookie, {
+    title: "Vaisselle",
+    emoji: "🍽️",
+    kind: "once",
+    schedule: { kind: "weekdays", weekdays: [2] },
+  });
+  expect(onceWithRhythm.status).toBe(400);
+  expect(await onceWithRhythm.json()).toEqual({ error: "routine_rule_on_once" });
+
+  const malformed = await createTaskApi(t, alex.cookie, { title: "Sans type", emoji: "🧺" });
+  expect(malformed.status).toBe(400);
+  expect(await malformed.json()).toEqual({ error: "invalid_input" });
+});
+
+test("POST /api/tasks refuse un owner qui n'est plus un membre actif du foyer", async () => {
+  const { t, alex, sam } = await household();
+  const removed = await t.send(`/api/members/${sam.memberId}`, {
+    method: "DELETE",
+    cookie: alex.cookie,
+  });
+  expect(removed.status).toBe(204);
+
+  const res = await createTaskApi(t, alex.cookie, {
+    title: "Sortir les cartons",
+    emoji: "📦",
+    kind: "recurring",
+    maxDelayDays: 2,
+    ownerId: sam.memberId,
+  });
+
+  expect(res.status).toBe(400);
+  expect(await res.json()).toEqual({ error: "invalid_owner" });
+});
+
+test("tout membre actif modifie n'importe quelle tâche du foyer", async () => {
+  const { t, alex, sam } = await household();
+  const task = addTestTask(t, alex.id, { title: "Lancer le Roomba", emoji: "🧹" });
+
+  const res = await patchTaskApi(t, sam.cookie, task.id, {
+    title: "Lancer le Roomba partout",
+    ownerId: sam.memberId,
+    weights: { execution: 3, thinking: 1 },
+    notes: "Sous les meubles",
+    trigger: "auto",
+  });
+
+  expect(res.status).toBe(200);
+  const { task: updated } = (await res.json()) as { task: TaskView };
+  expect(updated).toMatchObject({
+    id: task.id,
+    title: "Lancer le Roomba partout",
+    ownerId: sam.memberId,
+    weights: { execution: 3, thinking: 1 },
+    notes: "Sous les meubles",
+    trigger: "auto",
+    // Le rythme n'a pas changé : la date d'effet est conservée.
+    scheduleEffectiveFrom: "2026-11-24",
+  });
+});
+
+test("changer le rythme réinitialise la date d'effet à aujourd'hui, dans le fuseau du foyer", async () => {
+  const { t, alex } = await household();
+  const task = addTestTask(t, alex.id, {
+    schedule: { kind: "weekdays", weekdays: [2] },
+    startDate: day("2026-11-01"),
+    scheduleEffectiveFrom: day("2026-11-01"),
+  });
+
+  const res = await patchTaskApi(t, alex.cookie, task.id, {
+    schedule: { kind: "interval", days: 10 },
+    startDate: "2026-11-20",
+  });
+
+  expect(res.status).toBe(200);
+  const { task: updated } = (await res.json()) as { task: TaskView };
+  expect(updated.schedule).toEqual({ kind: "interval", days: 10 });
+  expect(updated.startDate).toBe("2026-11-20");
+  expect(updated.scheduleEffectiveFrom).toBe("2026-11-24");
+});
+
+test("PATCH /api/tasks/:id refuse un changement de type et laisse les autres règles s'appliquer", async () => {
+  const { t, alex } = await household();
+  const task = addTestTask(t, alex.id);
+
+  const changed = await patchTaskApi(t, alex.cookie, task.id, { kind: "once" });
+  expect(changed.status).toBe(400);
+  expect(await changed.json()).toEqual({ error: "kind_immutable" });
+
+  const cleared = await patchTaskApi(t, alex.cookie, task.id, {
+    schedule: null,
+    maxDelayDays: null,
+  });
+  expect(cleared.status).toBe(400);
+  expect(await cleared.json()).toEqual({ error: "routine_needs_schedule_or_delay" });
+
+  const tooLong = await patchTaskApi(t, alex.cookie, task.id, {
+    title: "a".repeat(TASK_TITLE_MAX + 1),
+  });
+  expect(tooLong.status).toBe(400);
+  expect(await tooLong.json()).toEqual({ error: "invalid_title" });
+
+  const stillThere = (await tasksOf(t, alex.cookie)).tasks[0];
+  expect(stillThere?.title).toBe("Lessive");
+  expect(stillThere?.schedule).toEqual({ kind: "weekdays", weekdays: [2] });
+});
+
+test("PATCH /api/tasks/:id efface des notes avec null et refuse un ancien membre comme owner", async () => {
+  const { t, alex, sam } = await household();
+  const task = addTestTask(t, alex.id, { notes: "Un rappel" });
+  expect(task.notes).toBe("Un rappel");
+
+  const cleared = await patchTaskApi(t, alex.cookie, task.id, { notes: null });
+  expect(cleared.status).toBe(200);
+  expect(((await cleared.json()) as { task: TaskView }).task.notes).toBeNull();
+
+  const removed = await t.send(`/api/members/${sam.memberId}`, {
+    method: "DELETE",
+    cookie: alex.cookie,
+  });
+  expect(removed.status).toBe(204);
+  const invalid = await patchTaskApi(t, alex.cookie, task.id, { ownerId: sam.memberId });
+  expect(invalid.status).toBe(400);
+  expect(await invalid.json()).toEqual({ error: "invalid_owner" });
+});
+
+test("PATCH /api/tasks/:id répond 404 pour une tâche inconnue et 401 sans session", async () => {
+  const { t, alex } = await household();
+  const task = addTestTask(t, alex.id);
+
+  expect(
+    (await patchTaskApi(t, alex.cookie, crypto.randomUUID(), { title: "Ailleurs" })).status,
+  ).toBe(404);
+  expect((await patchTaskApi(t, "", task.id, { title: "Ailleurs" })).status).toBe(401);
+  expect((await createTaskApi(t, "", { title: "Rien", emoji: "🧺", kind: "once" })).status).toBe(
+    401,
+  );
 });

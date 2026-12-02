@@ -17,18 +17,20 @@ import {
   coverageBeforeDay,
   formatDayLabel,
   localDay,
+  NewTaskInput,
+  TaskPatchInput,
   taskState,
-  TASK_TITLE_MAX,
-  validateTaskRule,
-  validateWeights,
+  validateTaskDraft,
   type Completion,
   type CompletionView,
   type NewTask,
   type Schedule,
   type Task,
-  type TaskRuleFailure,
+  type TaskDraft,
+  type TaskInputFailure,
   type TasksPayload,
   type TaskView,
+  type Weights,
 } from "./index";
 
 export type CreateTaskInput = NewTask & {
@@ -41,20 +43,13 @@ export type CreateTaskResult =
   | { readonly ok: true; readonly task: Task }
   | {
       readonly ok: false;
-      readonly reason:
-        | "invalid_owner"
-        | "invalid_title"
-        | "invalid_emoji"
-        | "invalid_weight"
-        | TaskRuleFailure;
+      readonly reason: "invalid_owner" | TaskInputFailure;
     };
 
-function identityIssue(input: CreateTaskInput): "invalid_title" | "invalid_emoji" | undefined {
-  const title = input.title.trim();
-  if (title.length === 0 || Array.from(title).length > TASK_TITLE_MAX) return "invalid_title";
-  if (input.emoji.length === 0 || Array.from(input.emoji).length > 8) return "invalid_emoji";
-  return undefined;
-}
+const normalizedNotes = (value: string | null | undefined): string | undefined => {
+  const notes = value?.trim() ?? "";
+  return notes.length === 0 ? undefined : notes;
+};
 
 function taskFromInput(
   owner: NonNullable<ReturnType<Storage["findMember"]>>,
@@ -63,6 +58,7 @@ function taskFromInput(
 ): Task {
   const today = localDay(clock(), owner.household.timeZone);
   const startDate = input.startDate ?? input.scheduleEffectiveFrom ?? today;
+  const notes = normalizedNotes(input.notes);
   return {
     id: input.id ?? crypto.randomUUID(),
     householdId: owner.household.id,
@@ -70,6 +66,7 @@ function taskFromInput(
     title: input.title.trim(),
     emoji: input.emoji,
     kind: input.kind,
+    ...(notes === undefined ? {} : { notes }),
     ...(input.schedule ? { schedule: input.schedule } : {}),
     startDate,
     scheduleEffectiveFrom: input.scheduleEffectiveFrom ?? startDate,
@@ -81,7 +78,7 @@ function taskFromInput(
   };
 }
 
-/** Crée une tâche en validant sa règle ; les jours manquants sont ceux du foyer, à l'instant reçu. */
+/** Crée une tâche en validant sa forme ; les jours manquants sont ceux du foyer, à l'instant reçu. */
 export function createTask(
   storage: Pick<Storage, "findMember" | "createTask">,
   clock: Clock,
@@ -89,13 +86,169 @@ export function createTask(
 ): CreateTaskResult {
   const owner = storage.findMember(input.ownerId);
   if (!owner) return { ok: false, reason: "invalid_owner" };
-  const identity = identityIssue(input);
-  if (identity) return { ok: false, reason: identity };
   const task = taskFromInput(owner, clock, input);
-  const rule = validateTaskRule(task) ?? validateWeights(task.weights);
-  if (rule) return { ok: false, reason: rule };
+  const issue = validateTaskDraft(task);
+  if (issue) return { ok: false, reason: issue };
   storage.createTask(task);
   return { ok: true, task };
+}
+
+export type UpdateTaskResult =
+  | { readonly ok: true; readonly task: Task }
+  | {
+      readonly ok: false;
+      readonly reason: "invalid_owner" | "kind_immutable" | TaskInputFailure;
+    };
+
+const hasOwn = (value: object, key: string): boolean =>
+  Object.prototype.hasOwnProperty.call(value, key);
+
+const orUndefined = <T>(value: T | null | undefined): T | undefined => value ?? undefined;
+
+/** Clé comparable d'un rythme : deux rythmes identiques gardent la date d'effet. */
+function scheduleKey(schedule: Schedule | undefined): string {
+  if (!schedule) return "none";
+  return schedule.kind === "weekdays"
+    ? `weekdays:${[...new Set(schedule.weekdays)].toSorted((a, b) => a - b).join(",")}`
+    : `interval:${schedule.days}`;
+}
+
+type PatchFields = {
+  readonly schedule: Schedule | undefined;
+  readonly startDate: Temporal.PlainDate;
+  readonly maxDelayDays: number | undefined;
+  readonly dueDate: Temporal.PlainDate | undefined;
+  readonly notes: string | undefined;
+};
+
+function patchedSchedule(task: Task, patch: TaskPatchInput): Schedule | undefined {
+  if (!hasOwn(patch, "schedule")) return task.schedule;
+  return orUndefined(patch.schedule as Schedule | null | undefined);
+}
+
+function patchedStartDate(task: Task, patch: TaskPatchInput): Temporal.PlainDate {
+  if (!hasOwn(patch, "startDate") || patch.startDate === null || patch.startDate === undefined) {
+    return task.startDate;
+  }
+  return Temporal.PlainDate.from(patch.startDate);
+}
+
+function patchedMaxDelay(task: Task, patch: TaskPatchInput): number | undefined {
+  if (!hasOwn(patch, "maxDelayDays")) return task.maxDelayDays;
+  return orUndefined(patch.maxDelayDays);
+}
+
+function patchedDueDate(task: Task, patch: TaskPatchInput): Temporal.PlainDate | undefined {
+  if (!hasOwn(patch, "dueDate")) return task.dueDate;
+  if (patch.dueDate === null || patch.dueDate === undefined) return undefined;
+  return Temporal.PlainDate.from(patch.dueDate);
+}
+
+function patchedNotes(task: Task, patch: TaskPatchInput): string | undefined {
+  if (!hasOwn(patch, "notes")) return task.notes;
+  return normalizedNotes(patch.notes);
+}
+
+function patchFields(task: Task, patch: TaskPatchInput): PatchFields {
+  return {
+    schedule: patchedSchedule(task, patch),
+    startDate: patchedStartDate(task, patch),
+    maxDelayDays: patchedMaxDelay(task, patch),
+    dueDate: patchedDueDate(task, patch),
+    notes: patchedNotes(task, patch),
+  };
+}
+
+type PatchOwner =
+  | { readonly ok: true; readonly ownerId: string }
+  | { readonly ok: false; readonly reason: "invalid_owner" };
+
+/** L'owner d'un patch doit être un membre actif du même foyer ; absent, il reste inchangé. */
+function patchOwner(
+  storage: Pick<Storage, "findMember">,
+  task: Task,
+  patch: TaskPatchInput,
+): PatchOwner {
+  if (patch.ownerId === undefined) return { ok: true, ownerId: task.ownerId };
+  const owner = storage.findMember(patch.ownerId);
+  if (!owner || owner.household.id !== task.householdId) {
+    return { ok: false, reason: "invalid_owner" };
+  }
+  return { ok: true, ownerId: patch.ownerId };
+}
+
+function draftOf(task: Task, patch: TaskPatchInput, fields: PatchFields): TaskDraft {
+  return {
+    title: patch.title ?? task.title,
+    emoji: patch.emoji ?? task.emoji,
+    kind: task.kind,
+    weights: (patch.weights as Weights | undefined) ?? task.weights,
+    ...(fields.notes === undefined ? {} : { notes: fields.notes }),
+    ...(fields.schedule === undefined ? {} : { schedule: fields.schedule }),
+    ...(fields.maxDelayDays === undefined ? {} : { maxDelayDays: fields.maxDelayDays }),
+    ...(fields.dueDate === undefined ? {} : { dueDate: fields.dueDate }),
+  };
+}
+
+function taskWithPatch(
+  task: Task,
+  patch: TaskPatchInput,
+  draft: TaskDraft,
+  fields: PatchFields,
+  ownerId: string,
+  now: Temporal.Instant,
+  timeZone: string,
+): Task {
+  const rhythmChanged =
+    scheduleKey(fields.schedule) !== scheduleKey(task.schedule) ||
+    !fields.startDate.equals(task.startDate);
+  const scheduleEffectiveFrom = rhythmChanged
+    ? localDay(now, timeZone)
+    : task.scheduleEffectiveFrom;
+  return {
+    id: task.id,
+    householdId: task.householdId,
+    ownerId,
+    title: draft.title.trim(),
+    emoji: draft.emoji,
+    kind: task.kind,
+    startDate: fields.startDate,
+    scheduleEffectiveFrom,
+    trigger: patch.trigger ?? task.trigger,
+    weights: draft.weights,
+    createdAt: task.createdAt,
+    ...(fields.schedule === undefined ? {} : { schedule: fields.schedule }),
+    ...(fields.maxDelayDays === undefined ? {} : { maxDelayDays: fields.maxDelayDays }),
+    ...(fields.dueDate === undefined ? {} : { dueDate: fields.dueDate }),
+    ...(fields.notes === undefined ? {} : { notes: fields.notes }),
+    ...(task.deletedAt === undefined ? {} : { deletedAt: task.deletedAt }),
+  };
+}
+
+/**
+ * Applique une modification partielle : seuls les champs présents changent, `null` efface un champ
+ * optionnel. Le type est immuable ; un nouveau rythme (ou une nouvelle date de départ) réinitialise
+ * `scheduleEffectiveFrom` à aujourd'hui dans le fuseau du foyer, comme à la création.
+ */
+export function updateTask(
+  storage: Pick<Storage, "findMember" | "updateTask">,
+  clock: Clock,
+  timeZone: string,
+  task: Task,
+  patch: TaskPatchInput,
+): UpdateTaskResult {
+  if (patch.kind !== undefined && patch.kind !== task.kind) {
+    return { ok: false, reason: "kind_immutable" };
+  }
+  const owner = patchOwner(storage, task, patch);
+  if (!owner.ok) return { ok: false, reason: owner.reason };
+  const fields = patchFields(task, patch);
+  const draft = draftOf(task, patch, fields);
+  const issue = validateTaskDraft(draft);
+  if (issue) return { ok: false, reason: issue };
+  const updated = taskWithPatch(task, patch, draft, fields, owner.ownerId, clock(), timeZone);
+  storage.updateTask(updated);
+  return { ok: true, task: updated };
 }
 
 export type RecordCompletionResult =
@@ -195,6 +348,7 @@ const taskView = (
     scheduleEffectiveFrom: task.scheduleEffectiveFrom.toString(),
     maxDelayDays: task.maxDelayDays ?? null,
     dueDate: task.dueDate?.toString() ?? null,
+    notes: task.notes ?? null,
     createdAt: task.createdAt.toString(),
     lastCompletion: last ? completionView(last) : null,
     todayCompletions: todayCompletions.map(completionView),
@@ -213,6 +367,37 @@ const memberView = (member: StoredMember) => ({
 
 const unauthorized = (c: Context) => c.json({ error: "unauthorized" } as const, 401);
 const notFound = (c: Context) => c.json({ error: "not_found" } as const, 404);
+const invalidTask = (c: Context, reason: string) => c.json({ error: reason }, 400);
+
+/** Le corps validé de `POST /api/tasks`, complété par les défauts du domaine. */
+function createInputFromBody(input: NewTaskInput, ownerId: string): CreateTaskInput {
+  const notes = orUndefined(input.notes);
+  const schedule = orUndefined(input.schedule as Schedule | null | undefined);
+  const startDate = input.startDate ? Temporal.PlainDate.from(input.startDate) : undefined;
+  const maxDelayDays = orUndefined(input.maxDelayDays);
+  const dueDate = input.dueDate ? Temporal.PlainDate.from(input.dueDate) : undefined;
+  return {
+    ownerId,
+    title: input.title,
+    emoji: input.emoji,
+    kind: input.kind,
+    trigger: input.trigger ?? "manual",
+    weights: (input.weights as Weights | undefined) ?? { execution: 2, thinking: 2 },
+    ...(notes === undefined ? {} : { notes }),
+    ...(schedule === undefined ? {} : { schedule }),
+    ...(startDate === undefined ? {} : { startDate }),
+    ...(maxDelayDays === undefined ? {} : { maxDelayDays }),
+    ...(dueDate === undefined ? {} : { dueDate }),
+  };
+}
+
+/** Une tâche fraîchement écrite, rendue seule dans le contrat JSON. */
+function viewOf(storage: Storage, task: Task, timeZone: string, now: Temporal.Instant): TaskView {
+  const names = new Map(
+    storage.listMembersIncludingRemoved(task.householdId).map((member) => [member.id, member.name]),
+  );
+  return taskView(task, storage.listTaskCompletions(task.householdId), now, timeZone, names);
+}
 
 /** Routes des tâches, montées sous `/api` par `src/server/app.ts`. */
 export function tasksRoutes(deps: AuthDeps) {
@@ -239,6 +424,44 @@ export function tasksRoutes(deps: AuthDeps) {
         tasks: tasks.map((task) => taskView(task, completions, now, timeZone, names)),
       };
       return c.json(payload, 200);
+    })
+
+    .post("/tasks", jsonBody(NewTaskInput), (c) => {
+      const member = currentMember(c, deps);
+      if (!member) return unauthorized(c);
+      const found = storage.findMember(member.id);
+      if (!found) return unauthorized(c);
+      const input = c.req.valid("json");
+      const ownerId = input.ownerId ?? member.id;
+      const owner = storage.findMember(ownerId);
+      if (!owner || owner.household.id !== member.householdId) {
+        return invalidTask(c, "invalid_owner");
+      }
+      const created = createTask(storage, clock, createInputFromBody(input, ownerId));
+      if (!created.ok) return invalidTask(c, created.reason);
+      const now = clock();
+      return c.json({ task: viewOf(storage, created.task, owner.household.timeZone, now) }, 201);
+    })
+
+    .patch("/tasks/:id", jsonBody(TaskPatchInput), (c) => {
+      const member = currentMember(c, deps);
+      if (!member) return unauthorized(c);
+      const found = storage.findMember(member.id);
+      if (!found) return unauthorized(c);
+      const task = storage.findTask(c.req.param("id"));
+      if (!task || task.householdId !== member.householdId) return notFound(c);
+      const updated = updateTask(
+        storage,
+        clock,
+        found.household.timeZone,
+        task,
+        c.req.valid("json"),
+      );
+      if (!updated.ok) return invalidTask(c, updated.reason);
+      return c.json(
+        { task: viewOf(storage, updated.task, found.household.timeZone, clock()) },
+        200,
+      );
     })
 
     .post("/tasks/:id/complete", jsonBody(CompleteInput), (c) => {

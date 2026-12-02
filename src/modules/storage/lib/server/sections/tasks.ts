@@ -21,6 +21,8 @@ export type TasksSection = {
   readonly listTasks: (householdId: string) => readonly Task[];
   readonly findTask: (taskId: string) => Task | undefined;
   readonly createTask: (task: Task) => void;
+  /** Réécrit les champs modifiables d'une tâche existante (le type et le foyer ne changent pas). */
+  readonly updateTask: (task: Task) => void;
   /** Toutes les validations du foyer, annulées comprises (ADR 0015 : jamais de troncature). */
   readonly listTaskCompletions: (householdId: string) => readonly Completion[];
   readonly findTaskCompletion: (completionId: string) => Completion | undefined;
@@ -55,6 +57,29 @@ function scheduleColumns(schedule: Schedule | undefined) {
   };
 }
 
+function taskColumns(task: Task) {
+  const schedule = task.schedule;
+  return {
+    id: task.id,
+    householdId: task.householdId,
+    ownerId: task.ownerId,
+    title: task.title,
+    emoji: task.emoji,
+    kind: task.kind,
+    ...scheduleColumns(schedule),
+    startDate: task.startDate.toString(),
+    scheduleEffectiveFrom: task.scheduleEffectiveFrom.toString(),
+    maxDelayDays: task.maxDelayDays ?? null,
+    dueDate: task.dueDate?.toString() ?? null,
+    notes: task.notes ?? null,
+    trigger: task.trigger,
+    weightExecution: task.weights.execution,
+    weightThinking: task.weights.thinking,
+    createdAt: task.createdAt.toString(),
+    deletedAt: task.deletedAt?.toString() ?? null,
+  };
+}
+
 function toStoredTask(row: TaskRow): Task {
   const schedule = scheduleOf(row);
   return {
@@ -69,6 +94,7 @@ function toStoredTask(row: TaskRow): Task {
     scheduleEffectiveFrom: Temporal.PlainDate.from(row.scheduleEffectiveFrom),
     ...(row.maxDelayDays === null ? {} : { maxDelayDays: row.maxDelayDays }),
     ...(row.dueDate === null ? {} : { dueDate: Temporal.PlainDate.from(row.dueDate) }),
+    ...(row.notes === null ? {} : { notes: row.notes }),
     trigger: row.trigger,
     weights: {
       execution: row.weightExecution as Weight,
@@ -108,27 +134,11 @@ export function tasksSection(db: Db): TasksSection {
     },
 
     createTask: (task) => {
-      const schedule = task.schedule;
-      db.insert(tasks)
-        .values({
-          id: task.id,
-          householdId: task.householdId,
-          ownerId: task.ownerId,
-          title: task.title,
-          emoji: task.emoji,
-          kind: task.kind,
-          ...scheduleColumns(schedule),
-          startDate: task.startDate.toString(),
-          scheduleEffectiveFrom: task.scheduleEffectiveFrom.toString(),
-          maxDelayDays: task.maxDelayDays ?? null,
-          dueDate: task.dueDate?.toString() ?? null,
-          trigger: task.trigger,
-          weightExecution: task.weights.execution,
-          weightThinking: task.weights.thinking,
-          createdAt: task.createdAt.toString(),
-          deletedAt: task.deletedAt?.toString() ?? null,
-        })
-        .run();
+      db.insert(tasks).values(taskColumns(task)).run();
+    },
+
+    updateTask: (task) => {
+      db.update(tasks).set(taskColumns(task)).where(eq(tasks.id, task.id)).run();
     },
 
     listTaskCompletions: (householdId) =>
