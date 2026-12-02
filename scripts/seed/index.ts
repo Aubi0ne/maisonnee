@@ -42,7 +42,7 @@ export type Seeder = (ctx: SeedContext) => SeedOutput | void | Promise<SeedOutpu
 
 export type TempDatabase = {
   path: string;
-  /** Jeton de session d'Alex (instance `demo` seulement). */
+  /** Jeton de session d'Alex (instances seedées `demo` et `tasks`). */
   sessionToken?: string | undefined;
   /** Jeton de l'invitation « Pour Camille » (instance `demo` seulement). */
   invitationToken?: string | undefined;

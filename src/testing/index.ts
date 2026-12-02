@@ -198,8 +198,8 @@ export function addMember(
 }
 
 /**
- * Une tâche créée par le service du module (le formulaire n'existe pas encore) : les tests d'API
- * n'écrivent jamais en SQL et passent par une entrée publique.
+ * Une tâche créée par le service du module (les tests d'API n'écrivent jamais en SQL et passent par
+ * une entrée publique).
  */
 export function addTestTask(
   t: TestApp,

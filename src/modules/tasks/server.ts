@@ -1,7 +1,7 @@
 /**
  * Tâches côté serveur : lecture d'Aujourd'hui (règles pures appliquées ici, ADR 0015), validation
- * idempotente par identifiant client, annulation limitée au jour du foyer, et services de création
- * utilisés par le seed et le formulaire à venir.
+ * idempotente par identifiant client, annulation limitée au jour du foyer, et services d'écriture
+ * utilisés par le seed, le formulaire et l'API (`POST /tasks`, `PATCH /tasks/:id`).
  *
  * `GET /tasks` ne tronque jamais l'historique : chaque tâche porte sa dernière validation non
  * annulée quel que soit son âge et toutes les validations du jour (annulées comprises). Aucun état
