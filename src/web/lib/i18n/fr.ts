@@ -34,6 +34,36 @@ export const fr = {
   },
   today: {
     title: "Aujourd’hui",
+    scopeLabel: "Portée",
+    scope: [
+      { value: "me", label: "Moi" },
+      { value: "household", label: "Foyer" },
+    ],
+    sections: {
+      late: "En retard",
+      due: "À faire",
+      done: "Fait aujourd’hui",
+      tomorrow: "Demain",
+    },
+    summary: {
+      progress: (done: number, total: number) => `${done} faite${done > 1 ? "s" : ""} sur ${total}`,
+      remaining: (count: number, late: number) =>
+        late > 0
+          ? `Il reste ${count} tâche${count > 1 ? "s" : ""}, dont ${late} en retard`
+          : `Il reste ${count} tâche${count > 1 ? "s" : ""}`,
+      allDone: {
+        title: "Tout est fait aujourd’hui",
+        description: "Profite du calme : la suite quand tu veux.",
+      },
+    },
+    complete: (title: string) => `Valider ${title}`,
+    completeEarly: (title: string) => `Valider ${title} pour demain`,
+    cancel: (title: string) => `Annuler la validation de ${title}`,
+    validated: (title: string) => `${title} validée`,
+    completeFailed: "La validation n’a pas abouti. Réessaie dans un instant.",
+    cancelFailed: "L’annulation n’a pas abouti. Réessaie dans un instant.",
+    loadFailed: "Aujourd’hui n’a pas pu être chargé. Réessaie dans un instant.",
+    retry: "Réessayer",
     empty: {
       emoji: "🌿",
       title: "Rien de prévu pour l’instant",

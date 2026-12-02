@@ -115,6 +115,69 @@ export const sessions = sqliteTable(
   (table) => [index("sessions_member_idx").on(table.memberId)],
 );
 
+/**
+ * Tâches du foyer : une règle (rythme et/ou délai max, ou échéance d'une ponctuelle), jamais un
+ * état dérivé (ADR 0015). `deleted_at` porte la suppression douce du ticket 4.
+ */
+export const tasks = sqliteTable(
+  "tasks",
+  {
+    id: text("id").primaryKey(),
+    householdId: text("household_id")
+      .notNull()
+      .references(() => households.id),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => members.id),
+    title: text("title").notNull(),
+    emoji: text("emoji").notNull(),
+    kind: text("kind", { enum: ["recurring", "once"] }).notNull(),
+    /** `null` : routine à délai max seul, ou ponctuelle. */
+    scheduleKind: text("schedule_kind", { enum: ["weekdays", "interval"] }),
+    /** Tableau JSON de jours ISO (1 = lundi … 7 = dimanche). */
+    scheduleWeekdays: text("schedule_weekdays"),
+    scheduleIntervalDays: integer("schedule_interval_days"),
+    scheduleEffectiveFrom: text("schedule_effective_from").notNull(),
+    startDate: text("start_date").notNull(),
+    maxDelayDays: integer("max_delay_days"),
+    dueDate: text("due_date"),
+    trigger: text("trigger", { enum: ["auto", "manual"] }).notNull(),
+    weightExecution: integer("weight_execution").notNull(),
+    weightThinking: integer("weight_thinking").notNull(),
+    createdAt: text("created_at").notNull(),
+    deletedAt: text("deleted_at"),
+  },
+  (table) => [
+    index("tasks_household_idx").on(table.householdId),
+    index("tasks_owner_idx").on(table.ownerId),
+  ],
+);
+
+/** Validations immuables : `id` généré par le client (idempotence du rejeu, ADR 0015). */
+export const taskCompletions = sqliteTable(
+  "task_completions",
+  {
+    id: text("id").primaryKey(),
+    householdId: text("household_id")
+      .notNull()
+      .references(() => households.id),
+    taskId: text("task_id")
+      .notNull()
+      .references(() => tasks.id),
+    completedByMemberId: text("completed_by_member_id")
+      .notNull()
+      .references(() => members.id),
+    completedAt: text("completed_at").notNull(),
+    isHelp: integer("is_help", { mode: "boolean" }).notNull(),
+    cancelledAt: text("cancelled_at"),
+    cancelledByMemberId: text("cancelled_by_member_id").references(() => members.id),
+  },
+  (table) => [
+    index("task_completions_household_idx").on(table.householdId),
+    index("task_completions_task_idx").on(table.taskId),
+  ],
+);
+
 /** Challenges WebAuthn : usage unique, expiration courte. */
 export const challenges = sqliteTable("challenges", {
   id: text("id").primaryKey(),

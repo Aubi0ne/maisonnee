@@ -4,6 +4,8 @@
 import { createSession } from "../../src/modules/auth/server";
 import { createHousehold } from "../../src/modules/household/server";
 import { createInvitation, joinHousehold } from "../../src/modules/invitation/server";
+import { createTask, recordCompletion, type CreateTaskInput } from "../../src/modules/tasks/server";
+import type { Task } from "../../src/modules/tasks";
 import type { Seeder } from "./index";
 
 /**
@@ -59,6 +61,133 @@ const sam: Seeder = (context) => {
     emoji: "🐼",
   });
   if (!joined.ok) throw new Error(`Seed de Sam impossible : ${joined.reason}`);
+  return { samId: joined.memberId };
+};
+
+/**
+ * Les tâches des maquettes d'Aujourd'hui, à l'instant figé du mardi 24 novembre 2026 18:30
+ * (Europe/Paris). Alex porte les siennes, Sam une ponctuelle due aujourd'hui et une terminée la
+ * veille (filtre Foyer et onglet Tâches).
+ */
+const demoDay = (value: string) => Temporal.PlainDate.from(value);
+
+const tasks: Seeder = (context) => {
+  const { storage, clock, seeded } = context;
+  const alexId = seeded.adminId;
+  const samId = seeded.samId;
+  if (!alexId || !samId) throw new Error("Seed des tâches impossible : membres manquants.");
+
+  let sequence = 0;
+  const create = (input: CreateTaskInput): Task => {
+    // Le seed tourne à horloge figée : ce décalage garde l'ordre de la maquette dans les listes.
+    const createdAt = clock().add({ seconds: sequence });
+    sequence += 1;
+    const created = createTask(storage, clock, { ...input, createdAt });
+    if (!created.ok) throw new Error(`Seed de tâche impossible : ${created.reason}`);
+    return created.task;
+  };
+  const complete = (task: Task, memberId: string, at: string) => {
+    const recorded = recordCompletion(storage, task.id, memberId, {
+      id: crypto.randomUUID(),
+      completedAt: Temporal.Instant.from(at),
+    });
+    if (!recorded.ok) throw new Error(`Seed de validation impossible : ${recorded.reason}`);
+  };
+  const routine = (input: Omit<CreateTaskInput, "kind">) => create({ ...input, kind: "recurring" });
+  const once = (input: Omit<CreateTaskInput, "kind">) => create({ ...input, kind: "once" });
+
+  routine({
+    ownerId: alexId,
+    title: "Poubelle jaune",
+    emoji: "🗑️",
+    schedule: { kind: "weekdays", weekdays: [4] },
+    startDate: demoDay("2026-11-05"),
+    scheduleEffectiveFrom: demoDay("2026-11-05"),
+    trigger: "manual",
+    weights: { execution: 2, thinking: 2 },
+  });
+  routine({
+    ownerId: alexId,
+    title: "Lessive",
+    emoji: "🧺",
+    schedule: { kind: "weekdays", weekdays: [2, 5] },
+    startDate: demoDay("2026-11-24"),
+    scheduleEffectiveFrom: demoDay("2026-11-24"),
+    trigger: "auto",
+    weights: { execution: 2, thinking: 2 },
+  });
+  routine({
+    ownerId: alexId,
+    title: "Promenade du chien",
+    emoji: "🐕",
+    schedule: { kind: "weekdays", weekdays: [1, 2, 3, 4, 5, 6, 7] },
+    startDate: demoDay("2026-11-24"),
+    scheduleEffectiveFrom: demoDay("2026-11-24"),
+    trigger: "manual",
+    weights: { execution: 2, thinking: 3 },
+  });
+  const roomba = routine({
+    ownerId: alexId,
+    title: "Lancer le Roomba",
+    emoji: "🧹",
+    maxDelayDays: 3,
+    startDate: demoDay("2026-11-01"),
+    scheduleEffectiveFrom: demoDay("2026-11-01"),
+    trigger: "auto",
+    weights: { execution: 2, thinking: 1 },
+  });
+  complete(roomba, alexId, "2026-11-21T08:00:00Z");
+
+  const dishes = once({
+    ownerId: alexId,
+    title: "Vaisselle du midi",
+    emoji: "🍽️",
+    dueDate: demoDay("2026-11-24"),
+    trigger: "auto",
+    weights: { execution: 1, thinking: 1 },
+  });
+  complete(dishes, alexId, "2026-11-24T12:20:00Z");
+
+  const stove = once({
+    ownerId: alexId,
+    title: "Recharger le poêle",
+    emoji: "🔥",
+    dueDate: demoDay("2026-11-24"),
+    trigger: "manual",
+    weights: { execution: 2, thinking: 2 },
+  });
+  complete(stove, samId, "2026-11-24T14:10:00Z");
+
+  const groceries = routine({
+    ownerId: alexId,
+    title: "Courses (Jow)",
+    emoji: "🛒",
+    schedule: { kind: "weekdays", weekdays: [3] },
+    startDate: demoDay("2026-11-18"),
+    scheduleEffectiveFrom: demoDay("2026-11-18"),
+    trigger: "manual",
+    weights: { execution: 2, thinking: 3 },
+  });
+  complete(groceries, alexId, "2026-11-18T10:00:00Z");
+
+  once({
+    ownerId: samId,
+    title: "Réparer le vélo",
+    emoji: "🚲",
+    dueDate: demoDay("2026-11-24"),
+    trigger: "manual",
+    weights: { execution: 3, thinking: 2 },
+  });
+
+  const parcel = once({
+    ownerId: samId,
+    title: "Récupérer le colis",
+    emoji: "📦",
+    dueDate: demoDay("2026-11-23"),
+    trigger: "manual",
+    weights: { execution: 1, thinking: 1 },
+  });
+  complete(parcel, samId, "2026-11-23T10:00:00Z");
 };
 
 /** Une invitation en attente « Pour Camille » ; son jeton en clair sert aux captures. */
@@ -73,4 +202,4 @@ const camilleInvitation: Seeder = (context) => {
   return { invitationToken: invitation.token };
 };
 
-export const demoContent: readonly Seeder[] = [martinHousehold, sam, camilleInvitation];
+export const demoContent: readonly Seeder[] = [martinHousehold, sam, tasks, camilleInvitation];

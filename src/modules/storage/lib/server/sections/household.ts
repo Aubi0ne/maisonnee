@@ -8,7 +8,15 @@ import {
   type Tint,
 } from "../../../../household";
 import type { Db } from "../database";
-import { households, invitations, members, passkeys, recoveryLinks, sessions } from "../schema";
+import {
+  households,
+  invitations,
+  members,
+  passkeys,
+  recoveryLinks,
+  sessions,
+  tasks,
+} from "../schema";
 
 export type NewPasskey = {
   readonly id: string;
@@ -48,6 +56,8 @@ export type StoredMember = {
   readonly theme: Theme;
   /** Instant d'arrivée dans le foyer. */
   readonly createdAt: Temporal.Instant;
+  /** Retrait doux : un ancien membre garde son nom pour l'historique. */
+  readonly removedAt: Temporal.Instant | undefined;
 };
 
 export type NewMember = {
@@ -106,6 +116,8 @@ export type HouseholdSection = {
   readonly updateMember: (memberId: string, patch: MemberPatch) => UpdatedMember;
   /** Les membres actifs du foyer, du plus ancien au plus récent. */
   readonly listMembers: (householdId: string) => readonly StoredMember[];
+  /** Tous les membres, anciens compris : noms et avatars nécessaires à l'historique des tâches. */
+  readonly listMembersIncludingRemoved: (householdId: string) => readonly StoredMember[];
   /** Le membre actif de ce nom (sans distinguer la casse), `undefined` s'il n'y en a pas. */
   readonly findActiveMemberByName: (name: string) => StoredMember | undefined;
   /**
@@ -141,6 +153,7 @@ export const toStoredMember = (row: typeof members.$inferSelect): StoredMember =
   avatar: row.avatar ?? undefined,
   theme: row.theme,
   createdAt: Temporal.Instant.from(row.createdAt),
+  removedAt: row.removedAt ? Temporal.Instant.from(row.removedAt) : undefined,
 });
 
 const activeMember = (id: string) => and(eq(members.id, id), isNull(members.removedAt));
@@ -335,6 +348,15 @@ export function householdSection(db: Db): HouseholdSection {
         .all()
         .map(toStoredMember),
 
+    listMembersIncludingRemoved: (householdId) =>
+      db
+        .select()
+        .from(members)
+        .where(eq(members.householdId, householdId))
+        .orderBy(members.createdAt, members.tint)
+        .all()
+        .map(toStoredMember),
+
     findActiveMemberByName: (name) =>
       db
         .select()
@@ -358,6 +380,8 @@ export function householdSection(db: Db): HouseholdSection {
         (tx): MemberChange =>
           withActorAndTarget(tx, actorId, targetId, "remove", () => {
             const removedAt = now.toString();
+            // Ses tâches passent à l'admin qui le retire, dans la même transaction (GLOSSARY).
+            tx.update(tasks).set({ ownerId: actorId }).where(eq(tasks.ownerId, targetId)).run();
             tx.update(members).set({ removedAt }).where(eq(members.id, targetId)).run();
             tx.delete(sessions).where(eq(sessions.memberId, targetId)).run();
             tx.delete(passkeys).where(eq(passkeys.memberId, targetId)).run();

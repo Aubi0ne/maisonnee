@@ -12,6 +12,13 @@ import { createSession } from "../modules/auth/server";
 import type { Clock } from "../modules/clock";
 import type { Tint } from "../modules/household";
 import { openStorage, type OpenedStorage } from "../modules/storage/server";
+import type { Task } from "../modules/tasks";
+import {
+  createTask,
+  recordCompletion,
+  type CreateTaskInput,
+  type CreateTaskResult,
+} from "../modules/tasks/server";
 import { createApp } from "../server/app";
 import { createSoftwareAuthenticator, type SoftwareAuthenticator } from "./authenticator";
 
@@ -188,6 +195,45 @@ export function addMember(
   });
   const token = createSession(t.storage, t.clock, memberId);
   return { memberId, passkeyId, cookie: `__Host-session=${token}` };
+}
+
+/**
+ * Une tâche créée par le service du module (le formulaire n'existe pas encore) : les tests d'API
+ * n'écrivent jamais en SQL et passent par une entrée publique.
+ */
+export function addTestTask(
+  t: TestApp,
+  ownerId: string,
+  overrides: Partial<CreateTaskInput> = {},
+): Task {
+  const input: CreateTaskInput = {
+    ownerId,
+    title: "Lessive",
+    emoji: "🧺",
+    kind: "recurring",
+    schedule: { kind: "weekdays", weekdays: [2] },
+    scheduleEffectiveFrom: undefined,
+    maxDelayDays: undefined,
+    dueDate: undefined,
+    trigger: "auto",
+    weights: { execution: 2, thinking: 2 },
+    ...overrides,
+  };
+  const created: CreateTaskResult = createTask(t.storage, t.clock, input);
+  if (!created.ok) throw new Error(`Création de tâche impossible : ${created.reason}`);
+  return created.task;
+}
+
+/** Une validation posée à un instant choisi (pour l'historique), au nom d'un membre. */
+export function addTestCompletion(
+  t: TestApp,
+  taskId: string,
+  memberId: string,
+  { id = crypto.randomUUID(), at = t.clock() }: { id?: string; at?: Temporal.Instant } = {},
+) {
+  const recorded = recordCompletion(t.storage, taskId, memberId, { id, completedAt: at });
+  if (!recorded.ok) throw new Error(`Validation impossible : ${recorded.reason}`);
+  return recorded;
 }
 
 /** Le foyer des Martin créé par Alex (admin) : son cookie de session et son appareil. */
