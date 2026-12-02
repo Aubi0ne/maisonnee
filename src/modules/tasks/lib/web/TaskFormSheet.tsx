@@ -147,6 +147,7 @@ const taskBody = (state: FormState): TaskPatchInput => {
   return {
     title: state.title.trim(),
     emoji: state.emoji,
+    kind: state.kind,
     ownerId: state.ownerId,
     trigger: state.trigger,
     weights: { execution: state.execution, thinking: state.thinking },

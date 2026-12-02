@@ -1,9 +1,10 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { fr } from "../src/web/lib/i18n/fr";
-import { demoBaseUrl, signedInTest as test } from "./session";
+import { taskFormBaseUrl, taskFormTest as test } from "./session";
 
-// Alex, connecté sur l'instance `demo` (fuseau Europe/Paris, horloge figée au mardi 24 novembre).
-test.use({ baseURL: demoBaseUrl });
+// Alex, connecté sur l'instance `tasks` (mêmes membres que la démo, sans tâche) : les créations de
+// ce parcours ne changent pas les listes d'Aujourd'hui observées par les autres tests.
+test.use({ baseURL: taskFormBaseUrl });
 
 const fields = fr.taskForm.fields;
 
@@ -41,7 +42,7 @@ test("une routine prévue un mercredi apparaît dans Demain, jamais dans À fair
 }) => {
   const dialog = await openNewTask(page);
   await dialog.getByLabel(fields.title).fill("Sortir le compost");
-  await dialog.getByRole("radio", { name: "Jours" }).click();
+  await dialog.getByRole("radio", { name: "Jours", exact: true }).click();
   await dialog.getByRole("button", { name: "mercredi" }).click();
 
   await save(page, dialog);
@@ -81,6 +82,13 @@ test("créer une ponctuelle avec une échéance", async ({ page }) => {
 });
 
 test("modifier une tâche existante, sans pouvoir changer son type", async ({ page }) => {
+  // L'instance `tasks` part sans tâche : on en crée une pour l'exercice d'édition.
+  const created = await openNewTask(page);
+  await created.getByLabel(fields.title).fill("Réparer le vélo");
+  await created.getByRole("radio", { name: "Ponctuelle" }).click();
+  await created.getByLabel(fields.dueDate).fill("2026-11-24");
+  await save(page, created);
+
   await page.goto("/taches");
   await page.getByRole("button", { name: fr.tasks.edit("Réparer le vélo") }).click();
 

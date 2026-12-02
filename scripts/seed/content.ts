@@ -203,3 +203,10 @@ const camilleInvitation: Seeder = (context) => {
 };
 
 export const demoContent: readonly Seeder[] = [martinHousehold, sam, tasks, camilleInvitation];
+
+/**
+ * L'instance `tasks` : le même foyer et ses membres, sans les tâches de la maquette. Les parcours
+ * E2E qui créent et modifient des tâches y travaillent sans changer le contenu observé par les
+ * captures et les tests d'Aujourd'hui.
+ */
+export const taskFormContent: readonly Seeder[] = [martinHousehold, sam];

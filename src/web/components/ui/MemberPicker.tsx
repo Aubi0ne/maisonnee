@@ -74,7 +74,9 @@ export function MemberPicker({
               checked ? "bg-accent-soft text-accent" : "bg-surface-2 text-label",
             )}
           >
-            <Avatar name={member.name} tint={member.tint} emoji={member.emoji} size={32} />
+            <span aria-hidden="true">
+              <Avatar name={member.name} tint={member.tint} emoji={member.emoji} size={32} />
+            </span>
             <span className="max-w-32 truncate">{member.name}</span>
           </button>
         );
