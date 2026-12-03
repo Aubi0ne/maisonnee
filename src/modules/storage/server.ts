@@ -50,7 +50,12 @@ export type {
   SavedRecoveryLink,
 } from "./lib/server/sections/recovery";
 
-export type { AddedTaskCompletion, TasksSection } from "./lib/server/sections/tasks";
+export type {
+  AddedTaskCompletion,
+  StoredStep,
+  StoredStepCheck,
+  TasksSection,
+} from "./lib/server/sections/tasks";
 
 export type Storage = HealthSection &
   HouseholdSection &

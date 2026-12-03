@@ -170,12 +170,70 @@ export const taskCompletions = sqliteTable(
       .references(() => members.id),
     completedAt: text("completed_at").notNull(),
     isHelp: integer("is_help", { mode: "boolean" }).notNull(),
+    /** Cycle dont la dernière étape a créé cette validation (ADR 0015). */
+    cycleId: text("cycle_id"),
     cancelledAt: text("cancelled_at"),
     cancelledByMemberId: text("cancelled_by_member_id").references(() => members.id),
   },
   (table) => [
     index("task_completions_household_idx").on(table.householdId),
     index("task_completions_task_idx").on(table.taskId),
+  ],
+);
+
+/** Étapes ordonnées d'une routine séquentielle (2 à 10, ou aucune). */
+export const taskSteps = sqliteTable(
+  "task_steps",
+  {
+    id: text("id").primaryKey(),
+    householdId: text("household_id")
+      .notNull()
+      .references(() => households.id),
+    taskId: text("task_id")
+      .notNull()
+      .references(() => tasks.id),
+    position: integer("position").notNull(),
+    label: text("label").notNull(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => members.id),
+    delayMinutes: integer("delay_minutes").notNull(),
+  },
+  (table) => [
+    index("task_steps_household_idx").on(table.householdId),
+    index("task_steps_task_idx").on(table.taskId),
+    index("task_steps_owner_idx").on(table.ownerId),
+  ],
+);
+
+/**
+ * Coches d'étapes immuables : `id` généré par le client, `cycle_id` relie les coches d'un même
+ * déroulé, `unchecked_at` marque une décoche sans effacer l'historique (ADR 0015).
+ */
+export const taskStepChecks = sqliteTable(
+  "task_step_checks",
+  {
+    id: text("id").primaryKey(),
+    householdId: text("household_id")
+      .notNull()
+      .references(() => households.id),
+    taskId: text("task_id")
+      .notNull()
+      .references(() => tasks.id),
+    cycleId: text("cycle_id").notNull(),
+    stepId: text("step_id").notNull(),
+    checkedByMemberId: text("checked_by_member_id")
+      .notNull()
+      .references(() => members.id),
+    checkedAt: text("checked_at").notNull(),
+    isHelp: integer("is_help", { mode: "boolean" }).notNull(),
+    uncheckedAt: text("unchecked_at"),
+    uncheckedByMemberId: text("unchecked_by_member_id").references(() => members.id),
+  },
+  (table) => [
+    index("task_step_checks_household_idx").on(table.householdId),
+    index("task_step_checks_task_idx").on(table.taskId),
+    index("task_step_checks_cycle_idx").on(table.cycleId),
   ],
 );
 

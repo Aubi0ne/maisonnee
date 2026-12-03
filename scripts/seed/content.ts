@@ -4,7 +4,12 @@
 import { createSession } from "../../src/modules/auth/server";
 import { createHousehold } from "../../src/modules/household/server";
 import { createInvitation, joinHousehold } from "../../src/modules/invitation/server";
-import { createTask, recordCompletion, type CreateTaskInput } from "../../src/modules/tasks/server";
+import {
+  createTask,
+  recordCompletion,
+  recordStepCheck,
+  type CreateTaskInput,
+} from "../../src/modules/tasks/server";
 import type { Task } from "../../src/modules/tasks";
 import type { Seeder } from "./index";
 
@@ -93,6 +98,16 @@ const tasks: Seeder = (context) => {
     });
     if (!recorded.ok) throw new Error(`Seed de validation impossible : ${recorded.reason}`);
   };
+  const checkStep = (task: Task, memberId: string, position: number, at: string) => {
+    const step = task.steps?.[position - 1];
+    if (!step) throw new Error(`Seed de coche impossible : étape ${position} absente.`);
+    const recorded = recordStepCheck(storage, task.id, memberId, {
+      id: crypto.randomUUID(),
+      stepId: step.id,
+      at: Temporal.Instant.from(at),
+    });
+    if (!recorded.ok) throw new Error(`Seed de coche impossible : ${recorded.reason}`);
+  };
   const routine = (input: Omit<CreateTaskInput, "kind">) => create({ ...input, kind: "recurring" });
   const once = (input: Omit<CreateTaskInput, "kind">) => create({ ...input, kind: "once" });
 
@@ -106,7 +121,7 @@ const tasks: Seeder = (context) => {
     trigger: "manual",
     weights: { execution: 2, thinking: 2 },
   });
-  routine({
+  const laundry = routine({
     ownerId: alexId,
     title: "Lessive",
     emoji: "🧺",
@@ -115,7 +130,14 @@ const tasks: Seeder = (context) => {
     scheduleEffectiveFrom: demoDay("2026-11-24"),
     trigger: "auto",
     weights: { execution: 2, thinking: 2 },
+    steps: [
+      { label: "Corbeille → machine", ownerId: samId, delayMinutes: 0 },
+      { label: "Étendre", ownerId: alexId, delayMinutes: 120 },
+      { label: "Ranger", ownerId: alexId, delayMinutes: 1440 },
+    ],
   });
+  // 14:30 à Paris : « Étendre » est en retard depuis 16:30 (2 h) à l'instant figé de 18:30.
+  checkStep(laundry, samId, 1, "2026-11-24T13:30:00Z");
   routine({
     ownerId: alexId,
     title: "Promenade du chien",

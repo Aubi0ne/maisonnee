@@ -34,7 +34,6 @@ suppression est douce et idempotente.
 
 - Le formulaire de création et d'édition lui-même (champs, validation) : ticket #32 ; la fiche et
   l'onglet ne font que l'ouvrir (`?tache=<id>`, `?tache=nouvelle`).
-- Les routines séquentielles et les étapes : ticket #34.
 - Rappels, notifications et « Ça urge » : vague 3.
 
 ## Risques connus

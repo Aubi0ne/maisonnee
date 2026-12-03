@@ -16,6 +16,7 @@ import {
   formatDayLabel,
   summarizeToday,
   taskFromView,
+  taskScopeOwner,
   taskStateFromView,
   type Task,
   type TaskMemberView,
@@ -34,16 +35,36 @@ type Entry = {
   readonly task: Task;
   readonly state: TaskState;
   readonly view: TaskView;
+  /** Pendant un cycle, la portée « Moi » suit l'owner de l'étape en cours. */
+  readonly scopeOwnerId: string;
+  readonly currentStep?: TaskView["steps"][number] | undefined;
+  readonly lastStep?: TaskView["steps"][number] | undefined;
 };
 
 function entriesOf(payload: TasksPayload): readonly Entry[] {
   const today = Temporal.PlainDate.from(payload.today);
+  const now = Temporal.Instant.from(payload.now);
   const names = new Map(payload.members.map((member) => [member.id, member.name]));
-  return payload.tasks.map((view) => ({
-    task: taskFromView(view),
-    state: taskStateFromView(view, today, payload.timeZone, names),
-    view,
-  }));
+  return payload.tasks.map((view) => {
+    const task = taskFromView(view);
+    const currentStep = view.steps.find((step) => step.id === view.cycle?.currentStepId);
+    const cycleActive =
+      view.cycle !== null &&
+      view.cycle.done > 0 &&
+      !view.cycle.completed &&
+      currentStep !== undefined;
+    return {
+      task,
+      state: taskStateFromView(view, today, payload.timeZone, names, now),
+      view,
+      scopeOwnerId: taskScopeOwner(task, {
+        cycleActive,
+        ...(currentStep === undefined ? {} : { currentStep }),
+      }),
+      ...(currentStep === undefined ? {} : { currentStep }),
+      ...(view.steps.at(-1) === undefined ? {} : { lastStep: view.steps.at(-1) }),
+    };
+  });
 }
 
 function ownerForScope(
@@ -170,7 +191,16 @@ function TaskGroup({
           title={entry.task.title}
           reason={entry.state.reason}
           trigger={entry.task.trigger}
-          owner={ownerForScope(scope, entry.task.ownerId, members)}
+          owner={ownerForScope(scope, entry.scopeOwnerId, members)}
+          stepRing={
+            entry.view.steps.length === 0
+              ? undefined
+              : {
+                  done: entry.view.cycle?.done ?? 0,
+                  total: entry.view.steps.length,
+                  late: entry.view.cycle?.isLate ?? false,
+                }
+          }
           done={done}
           overdue={overdue}
           actionLabel={actionLabel(entry.task.title)}
@@ -224,7 +254,7 @@ export function TodayScreen() {
   const today = Temporal.PlainDate.from(data.today);
   const membersById = new Map(data.members.map((member) => [member.id, member]));
   const scoped = entriesOf(data).filter(
-    (entry) => scope === "household" || entry.task.ownerId === me?.member.id,
+    (entry) => scope === "household" || entry.scopeOwnerId === me?.member.id,
   );
   const late = scoped.filter((entry) => entry.state.section === "late");
   const due = scoped.filter((entry) => entry.state.section === "todo");
@@ -243,7 +273,34 @@ export function TodayScreen() {
     }
   };
 
+  const checkStep = async (entry: Entry, stepId: string, label: string) => {
+    if (inFlight.current.has(entry.task.id)) return;
+    inFlight.current.add(entry.task.id);
+    try {
+      const outcome = await actions.checkStep(entry.task.id, stepId);
+      if (!outcome.ok) {
+        toast({ message: fr.today.completeFailed });
+        return;
+      }
+      toast({
+        message: fr.today.stepChecked(entry.task.title, label),
+        action: {
+          onAction: () => {
+            void actions.uncheckStep(entry.task.id, stepId);
+          },
+        },
+      });
+    } finally {
+      inFlight.current.delete(entry.task.id);
+    }
+  };
+
   const complete = async (entry: Entry) => {
+    if (entry.view.steps.length > 0) {
+      const step = entry.currentStep ?? entry.view.steps[0];
+      if (step) await checkStep(entry, step.id, step.label);
+      return;
+    }
     if (inFlight.current.has(entry.task.id)) return;
     inFlight.current.add(entry.task.id);
     try {
@@ -266,6 +323,11 @@ export function TodayScreen() {
   };
 
   const cancel = async (entry: Entry) => {
+    if (entry.view.steps.length > 0 && entry.lastStep) {
+      const outcome = await actions.uncheckStep(entry.task.id, entry.lastStep.id);
+      if (!outcome.ok) toast({ message: fr.today.cancelFailed });
+      return;
+    }
     const completion = entry.view.todayCompletions.findLast(
       (candidate) => candidate.cancelledAt === null,
     );

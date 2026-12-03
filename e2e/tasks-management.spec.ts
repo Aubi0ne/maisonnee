@@ -115,6 +115,21 @@ test("la fiche ouverte depuis Tâches montre notes et activité, et « Modifier 
   await expect(page).toHaveURL(/\/taches$/);
 });
 
+test("la fiche d'une routine séquentielle montre l'étape en cours et son retard à l'instant de la réponse", async ({
+  page,
+}) => {
+  await page.goto("/taches");
+
+  // La ligne de l'onglet Tâches et la fiche partagent l'instant de `GET /api/tasks` (18:30), pas midi.
+  await expect(page.getByText("« Étendre » · en retard depuis 2 h ⏰")).toBeVisible();
+  await open(page, "Lessive").click();
+
+  const fiche = sheet(page);
+  const steps = fiche.getByRole("region", { name: `${fr.taskSheet.steps} · 1 / 3` });
+  await expect(steps).toBeVisible();
+  await expect(steps.getByText("en retard depuis 2 h ⏰")).toBeVisible();
+});
+
 test("le + de l'onglet Tâches ouvre le formulaire de création", async ({ page }) => {
   await page.goto("/taches");
   await page.getByRole("button", { name: fr.tasks.newTask }).click();

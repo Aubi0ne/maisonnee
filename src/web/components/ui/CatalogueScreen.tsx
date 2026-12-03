@@ -6,6 +6,7 @@ import { EmptyState } from "./EmptyState";
 import { LargeTitle } from "./LargeTitle";
 import { ListRow, ListSection } from "./ListSection";
 import { SkeletonList } from "./Skeleton";
+import { StepRing } from "./StepRing";
 import { fr } from "../../lib/i18n/fr";
 import {
   ConfirmSection,
@@ -80,6 +81,15 @@ export function CatalogueScreen() {
             {badgeKinds.map((kind) => (
               <Badge key={kind} kind={kind} />
             ))}
+          </ListRow>
+        </ListSection>
+
+        <ListSection title={t.sections.stepRing} footer={t.sections.stepRingFooter}>
+          <ListRow className="flex-wrap items-center gap-4">
+            <StepRing done={0} total={3} />
+            <StepRing done={1} total={3} late />
+            <StepRing done={2} total={3} />
+            <StepRing done={3} total={3} size={44} />
           </ListRow>
         </ListSection>
 

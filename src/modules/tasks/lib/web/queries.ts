@@ -18,6 +18,8 @@ export type CompleteOutcome =
 
 export type CancelOutcome = { readonly ok: boolean };
 
+export type StepOutcome = { readonly ok: boolean };
+
 /**
  * Un refus d'écriture garde le code `snake_case` du serveur (ou `network_error`) : le formulaire le
  * traduit, au lieu d'afficher un message générique pour tous les cas.
@@ -70,6 +72,31 @@ export function useTaskActions() {
       try {
         const res = await api.tasks[":id"].completions[":completionId"].cancel.$post({
           param: { id: taskId, completionId },
+        });
+        await refresh();
+        return { ok: res.ok };
+      } catch {
+        await refresh();
+        return { ok: false };
+      }
+    },
+    checkStep: async (taskId: string, stepId: string): Promise<StepOutcome> => {
+      try {
+        const res = await api.tasks[":id"].steps[":stepId"].check.$post({
+          param: { id: taskId, stepId },
+          json: { id: crypto.randomUUID() },
+        });
+        await refresh();
+        return { ok: res.ok };
+      } catch {
+        await refresh();
+        return { ok: false };
+      }
+    },
+    uncheckStep: async (taskId: string, stepId: string): Promise<StepOutcome> => {
+      try {
+        const res = await api.tasks[":id"].steps[":stepId"].uncheck.$post({
+          param: { id: taskId, stepId },
         });
         await refresh();
         return { ok: res.ok };

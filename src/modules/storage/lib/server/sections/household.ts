@@ -15,6 +15,7 @@ import {
   passkeys,
   recoveryLinks,
   sessions,
+  taskSteps,
   tasks,
 } from "../schema";
 
@@ -380,8 +381,13 @@ export function householdSection(db: Db): HouseholdSection {
         (tx): MemberChange =>
           withActorAndTarget(tx, actorId, targetId, "remove", () => {
             const removedAt = now.toString();
-            // Ses tâches passent à l'admin qui le retire, dans la même transaction (GLOSSARY).
+            // Ses tâches et ses étapes passent à l'admin qui le retire, dans la même transaction
+            // (GLOSSARY : l'ancien membre reste visible dans l'historique, plus dans les owners).
             tx.update(tasks).set({ ownerId: actorId }).where(eq(tasks.ownerId, targetId)).run();
+            tx.update(taskSteps)
+              .set({ ownerId: actorId })
+              .where(eq(taskSteps.ownerId, targetId))
+              .run();
             tx.update(members).set({ removedAt }).where(eq(members.id, targetId)).run();
             tx.delete(sessions).where(eq(sessions.memberId, targetId)).run();
             tx.delete(passkeys).where(eq(passkeys.memberId, targetId)).run();

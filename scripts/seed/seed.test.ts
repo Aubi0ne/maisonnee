@@ -208,7 +208,11 @@ test("l'instance demo à l'horloge figée contient les tâches de la maquette d'
     expect(payload.todayLabel).toBe("Mardi 24 novembre");
     expect(summary).toEqual([
       { title: "Poubelle jaune", section: "late", reason: "Prévue jeudi" },
-      { title: "Lessive", section: "todo", reason: "Prévue aujourd’hui" },
+      {
+        title: "Lessive",
+        section: "todo",
+        reason: "« Étendre » · en retard depuis 2 h ⏰",
+      },
       { title: "Promenade du chien", section: "todo", reason: "Tous les jours" },
       { title: "Lancer le Roomba", section: "todo", reason: "3 j sans · max 3 j" },
       { title: "Vaisselle du midi", section: "done", reason: "Faite à 13:20" },

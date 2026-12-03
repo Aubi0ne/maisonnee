@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { CircleAlert } from "lucide-react";
+import { ChevronDown, ChevronUp, CircleAlert, Plus, Trash2 } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { Button } from "../../../../web/components/ui/Button";
 import { EmojiPicker } from "../../../../web/components/ui/EmojiPicker";
@@ -16,6 +16,8 @@ import { WeightPicker } from "../../../../web/components/ui/WeightPicker";
 import { fr } from "../../../../web/lib/i18n/fr";
 import { meQuery } from "../../../auth/web";
 import {
+  STEP_DELAY_DEFAULT_MINUTES,
+  STEP_DELAY_MAX_MINUTES,
   TASK_NOTES_MAX,
   validateTaskDraft,
   type NewTaskInput,
@@ -48,6 +50,10 @@ const MESSAGE_BY_ISSUE: Partial<Record<TaskInputFailure, string>> = {
   routine_needs_schedule_or_delay: errors.schedule,
   routine_rule_on_once: errors.schedule,
   due_date_on_routine: errors.schedule,
+  step_count_invalid: errors.steps,
+  steps_on_once: errors.steps,
+  invalid_step_label: errors.stepLabel,
+  invalid_step_delay: errors.stepDelay,
 };
 
 const scheduleMessage = (issue: TaskInputFailure | undefined): string | undefined =>
@@ -69,9 +75,21 @@ const MESSAGE_BY_CODE: Record<string, string> = {
   routine_needs_schedule_or_delay: errors.schedule,
   routine_rule_on_once: errors.schedule,
   due_date_on_routine: errors.schedule,
+  step_count_invalid: errors.steps,
+  steps_on_once: errors.steps,
+  invalid_step_label: errors.stepLabel,
+  invalid_step_delay: errors.stepDelay,
+  invalid_step_owner: errors.stepOwner,
 };
 
 const saveMessage = (code: string): string => MESSAGE_BY_CODE[code] ?? errors.fail;
+
+type FormStep = {
+  readonly id?: string | undefined;
+  readonly label: string;
+  readonly ownerId: string;
+  readonly delayMinutes: number;
+};
 
 type FormState = {
   readonly emoji: string;
@@ -89,6 +107,7 @@ type FormState = {
   readonly trigger: Trigger;
   readonly execution: Weight;
   readonly thinking: Weight;
+  readonly steps: readonly FormStep[];
 };
 
 type Update = <K extends keyof FormState>(key: K, value: FormState[K]) => void;
@@ -110,6 +129,7 @@ function newState(meId: string, today: Temporal.PlainDate): FormState {
     trigger: "manual",
     execution: 2,
     thinking: 2,
+    steps: [],
   };
 }
 
@@ -131,6 +151,12 @@ function editState(task: TaskView): FormState {
     trigger: task.trigger,
     execution: task.weights.execution,
     thinking: task.weights.thinking,
+    steps: task.steps.map((step) => ({
+      id: step.id,
+      label: step.label,
+      ownerId: step.ownerId,
+      delayMinutes: step.delayMinutes,
+    })),
   };
 }
 
@@ -159,6 +185,14 @@ const draftOf = (state: FormState): TaskDraft => {
       ? { maxDelayDays: state.maxDelayDays }
       : {}),
     ...(dueDate === undefined ? {} : { dueDate }),
+    ...(state.kind === "recurring"
+      ? {
+          steps: state.steps.map((step) => ({
+            label: step.label,
+            delayMinutes: step.delayMinutes,
+          })),
+        }
+      : {}),
   };
 };
 
@@ -182,6 +216,12 @@ const taskBody = (state: FormState): TaskPatchInput => {
             ? { startDate: state.startDate }
             : {}),
           maxDelayDays: state.maxDelayEnabled ? state.maxDelayDays : null,
+          steps: state.steps.map((step) => ({
+            ...(step.id === undefined ? {} : { id: step.id }),
+            label: step.label,
+            ownerId: step.ownerId,
+            delayMinutes: step.delayMinutes,
+          })),
         }
       : { dueDate: state.dueDate.length === 0 ? null : state.dueDate }),
   };
@@ -190,7 +230,7 @@ const taskBody = (state: FormState): TaskPatchInput => {
 const withKind = (state: FormState, kind: TaskKind): FormState => {
   if (kind === state.kind) return state;
   return kind === "once"
-    ? { ...state, kind, scheduleMode: "none", maxDelayEnabled: false }
+    ? { ...state, kind, scheduleMode: "none", maxDelayEnabled: false, steps: [] }
     : { ...state, kind, dueDate: "" };
 };
 
@@ -297,6 +337,193 @@ function OwnerSection({
         onValueChange={onOwnerChange}
       />
       <p className="px-1 text-footnote text-label-2">{fields.ownerHelp}</p>
+    </div>
+  );
+}
+
+const LESSIVE_STEPS: readonly Omit<FormStep, "ownerId">[] = [
+  { label: "Corbeille → machine", delayMinutes: 0 },
+  { label: "Étendre", delayMinutes: 120 },
+  { label: "Ranger", delayMinutes: 1440 },
+];
+
+const templateSteps = (ownerId: string): readonly FormStep[] =>
+  LESSIVE_STEPS.map((step) => ({
+    label: step.label,
+    delayMinutes: step.delayMinutes,
+    ownerId,
+  }));
+
+const clampDelay = (minutes: number): number =>
+  Math.min(Math.max(0, Math.round(minutes)), STEP_DELAY_MAX_MINUTES);
+
+function StepsEditor({
+  state,
+  update,
+  editing,
+  members,
+}: {
+  state: FormState;
+  update: Update;
+  editing: boolean;
+  members: readonly TaskMemberView[];
+}) {
+  const options = members.map((member) => ({
+    id: member.id,
+    name: member.name,
+    tint: member.tint,
+    ...(member.avatar === null ? {} : { emoji: member.avatar }),
+  }));
+  const setStep = (index: number, patch: Partial<FormStep>) => {
+    update(
+      "steps",
+      state.steps.map((step, position) => (position === index ? { ...step, ...patch } : step)),
+    );
+  };
+  const move = (index: number, offset: -1 | 1) => {
+    const target = index + offset;
+    if (target < 0 || target >= state.steps.length) return;
+    const next = [...state.steps];
+    const [moved] = next.splice(index, 1);
+    if (!moved) return;
+    next.splice(target, 0, moved);
+    update("steps", next);
+  };
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-subhead font-medium text-label">{fields.steps}</span>
+        {editing ? null : (
+          <Button
+            type="button"
+            variant="plain"
+            className="h-11 px-3 text-subhead"
+            onClick={() => update("steps", templateSteps(state.ownerId))}
+          >
+            {fields.lessiveTemplate}
+          </Button>
+        )}
+      </div>
+      <p className="px-1 text-footnote text-label-2">{fields.stepsHelp}</p>
+      {state.steps.map((step, index) => {
+        const days = clampDelay(step.delayMinutes) / 1440;
+        return (
+          <div
+            key={step.id ?? `new-${index}`}
+            className="flex flex-col gap-2 rounded-row bg-surface p-3"
+          >
+            <div className="flex items-start gap-2">
+              <TextField
+                label={`${fields.stepLabel} ${index + 1}`}
+                value={step.label}
+                onChange={(event) => setStep(index, { label: event.target.value })}
+                placeholder={fields.stepLabelPlaceholder}
+                maxLength={80}
+                showCounter
+                className="min-w-0 flex-1"
+              />
+              <div className="flex flex-col gap-1 pt-6">
+                <Button
+                  type="button"
+                  variant="plain"
+                  className="size-11 px-0"
+                  aria-label={fields.moveUp(step.label || `${index + 1}`)}
+                  disabled={index === 0}
+                  onClick={() => move(index, -1)}
+                >
+                  <ChevronUp aria-hidden="true" className="size-5" strokeWidth={1.75} />
+                </Button>
+                <Button
+                  type="button"
+                  variant="plain"
+                  className="size-11 px-0"
+                  aria-label={fields.moveDown(step.label || `${index + 1}`)}
+                  disabled={index === state.steps.length - 1}
+                  onClick={() => move(index, 1)}
+                >
+                  <ChevronDown aria-hidden="true" className="size-5" strokeWidth={1.75} />
+                </Button>
+              </div>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-subhead font-medium text-label">{fields.stepOwner}</span>
+              <MemberPicker
+                label={`${fields.stepOwner} ${index + 1}`}
+                members={options}
+                value={step.ownerId}
+                onValueChange={(ownerId) => setStep(index, { ownerId })}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <span className="text-subhead font-medium text-label">{fields.stepDelay}</span>
+              <div className="flex flex-wrap gap-2">
+                {fields.delayPresets.map((preset) => (
+                  <Button
+                    key={preset.value}
+                    type="button"
+                    variant={step.delayMinutes === preset.value ? "secondary" : "plain"}
+                    className="h-11 px-3 text-subhead"
+                    aria-pressed={step.delayMinutes === preset.value}
+                    onClick={() => setStep(index, { delayMinutes: preset.value })}
+                  >
+                    {preset.label}
+                  </Button>
+                ))}
+              </div>
+              <TextField
+                label={fields.delayCustom}
+                type="number"
+                min={0}
+                max={7}
+                step={0.5}
+                value={String(days)}
+                onChange={(event) => {
+                  const parsed = Number(event.target.value);
+                  setStep(index, {
+                    delayMinutes: clampDelay(Number.isFinite(parsed) ? parsed * 1440 : 0),
+                  });
+                }}
+                className="max-w-40"
+              />
+            </div>
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="plain"
+                className="h-11 px-3 text-subhead text-late"
+                aria-label={fields.removeStep(step.label || `${index + 1}`)}
+                onClick={() =>
+                  update(
+                    "steps",
+                    state.steps.filter((_, position) => position !== index),
+                  )
+                }
+              >
+                <Trash2 aria-hidden="true" className="mr-1 size-4" strokeWidth={1.75} />
+                {fields.removeStep(step.label || `${index + 1}`)}
+              </Button>
+            </div>
+          </div>
+        );
+      })}
+      <Button
+        type="button"
+        variant="secondary"
+        className="h-11"
+        onClick={() =>
+          update("steps", [
+            ...state.steps,
+            {
+              label: "",
+              ownerId: state.ownerId,
+              delayMinutes: state.steps.length === 0 ? 0 : STEP_DELAY_DEFAULT_MINUTES,
+            },
+          ])
+        }
+      >
+        <Plus aria-hidden="true" className="mr-1 size-4" strokeWidth={1.75} />
+        {fields.addStep}
+      </Button>
     </div>
   );
 }
@@ -556,6 +783,9 @@ function TaskForm({ task, members, meId, today, onDone }: TaskFormProps) {
         ownerId={state.ownerId}
         onOwnerChange={(ownerId) => update("ownerId", ownerId)}
       />
+      {state.kind === "recurring" ? (
+        <StepsEditor state={state} update={update} editing={editing} members={members} />
+      ) : null}
       <TimingSection
         state={state}
         update={update}

@@ -6,7 +6,8 @@ Le membre ouvre l'app et voit ce que le foyer doit faire aujourd'hui, en retard 
 faire, puis ce qui est fait. Il peut basculer entre **Moi** (ses tâches) et **Foyer** (tout le
 monde, avec les avatars). Un tap valide une tâche, un glissement vers la droite aussi ; les deux
 laissent un toast « Annuler » pendant 5 secondes. Une validation anticipée couvre le prochain jour
-prévu et n'est pas proposée deux fois.
+prévu et n'est pas proposée deux fois. Une routine séquentielle montre son anneau `k/n` et l'étape
+en cours ; un tap valide cette étape, le corps de la ligne ouvre la fiche.
 
 ## Preuves
 
@@ -18,6 +19,7 @@ prévu et n'est pas proposée deux fois.
 | L'écran fonctionne sans `Temporal` natif (polyfill navigateur) | `bun run e2e` | `Aujourd'hui fonctionne via le polyfill lorsque Temporal est absent du navigateur` passe |
 | L'état d'une tâche est dérivé des validations (pas stocké) | `bun test src/modules/tasks/tests/rules.test.ts` | Les propriétés de couverture et de parité client/serveur passent |
 | Valider est idempotent et atomique côté serveur | `bun test src/server/tests/tasks.test.ts` | `201` puis `200` sur la même tâche, `409` sur une autre tâche |
+| Une routine séquentielle suit l'étape en cours et son owner en filtre Moi | `bun run e2e` | `pendant un cycle, la portée Moi suit l'owner de l'étape en cours ; Foyer la montre à tous` passe |
 | L'apparence claire et sombre est conforme | `bun run shots` | `aujourd-hui-{light,dark}.png` et `aujourd-hui-foyer-{light,dark}.png` sont produites |
 
 ## Écrans
@@ -29,7 +31,6 @@ prévu et n'est pas proposée deux fois.
 
 - Créer et modifier une tâche : #32.
 - Onglet Tâches, fiche et historique : #33.
-- Routines séquentielles, étapes et StepRing : #34.
 - « Ça urge », rappels et notifications : vague 3.
 
 ## Risques connus
