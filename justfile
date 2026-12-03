@@ -30,7 +30,7 @@ features:
 risk base="":
     @node scripts/risk.mjs {{ quote(base) }}
 
-# Agrège les findings des runs (Archon, harness T3) et propose les motifs récurrents.
+# Agrège les findings des runs T3 et propose les motifs récurrents.
 guardrail-mine out="":
     @if [ -n "{{ out }}" ]; then bun run guardrail:mine --out "{{ out }}"; else bun run guardrail:mine; fi
 

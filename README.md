@@ -5,7 +5,7 @@ la déclenche et la fait — personne n'a plus à rappeler. PWA mobile (iOS/Andr
 
 - Produit : [`docs/product/spec.md`](docs/product/spec.md) · Langage : [`GLOSSARY.md`](GLOSSARY.md)
 - Architecture : [`docs/adr/`](docs/adr) · Design : [`docs/design/DESIGN.md`](docs/design/DESIGN.md)
-- Développement piloté par les workflows Archon (`.archon/workflows/`) : voir [`AGENTS.md`](AGENTS.md).
+- Développement piloté par les workflows T3 (`.t3/workflows` du kit) : voir [`AGENTS.md`](AGENTS.md).
 
 ## Démarrer
 

@@ -1,5 +1,5 @@
-# Merging the release PR (squash commit "chore(release): vX.Y.Z (#N)", opened by the Archon
-# workflow `release`) tags main and publishes the GitHub Release:
+# Merging the release PR (squash commit "chore(release): vX.Y.Z (#N)", opened by the release
+# process) tags main and publishes the GitHub Release:
 #   functional notes (docs/releases/vX.Y.Z.md) + technical changelog (git-cliff, cliff.toml).
 name: Release
 on:

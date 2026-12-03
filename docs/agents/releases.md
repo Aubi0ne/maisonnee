@@ -32,14 +32,13 @@ bloque les titres non conformes. `ticket-to-pr` produit un titre conforme
 ## 2. Tickets : `## Impact utilisateur`
 
 Il s'agit d'**une phrase métier**, reprise dans les notes de version et dans le digest, ou de
-« Aucun (technique) ». `new-ticket` et `new-feature` l'écrivent. Pour les humains, le modèle
+« Aucun (technique) ». Le grill et `to-tickets` l'écrivent. Pour les humains, le modèle
 d'issue `.github/ISSUE_TEMPLATE/ticket.yml` la rend obligatoire.
 
 ## 3. Publier une version
 
-```bash
-ARCHON_HOME=~/data/archon archon workflow run release --branch release/next
-```
+La release est une session T3 interactive, pas un workflow autonome. Ouvre un
+thread sur une branche `release/next` et demande la préparation de la version.
 
 1. `git cliff --bumped-version` calcule la version suivante depuis le dernier tag `vX.Y.Z`. S'il n'y a que du
    `refactor`/`docs`/`chore`…, rien n'est publié.
@@ -54,9 +53,8 @@ Pour voir ce qui partirait maintenant : `bunx git-cliff --unreleased` et `bunx g
 
 ## 4. Digest (fait / en cours / prévu / bloqué)
 
-Le workflow `weekly-digest` (argument optionnel : nombre de jours, 7 par défaut) est lancé chaque
-lundi par `archon-digest.timer`. Les faits bruts viennent de `gh` (tickets, MR et labels du tracker)
-et de git-cliff (prochaine version, changelog non publié). Un agent rédige deux
-versions : **hiérarchie** (métier, décisions attendues) et **moi** (MR à reviewer, blocages,
-métriques). Le résultat est publié en issue `digest`, fermée aussitôt.
-`DIGEST_DRY_RUN=1` affiche le digest sans le publier.
+Le digest n'est plus automatisé : lance-le à la demande dans un thread T3. Les faits
+bruts viennent de `gh` (tickets, MR et labels du tracker) et de git-cliff (prochaine version,
+changelog non publié). Un agent rédige deux versions : **hiérarchie** (métier, décisions attendues)
+et **moi** (MR à reviewer, blocages, métriques). Le résultat est publié en issue `digest`, fermée
+aussitôt.

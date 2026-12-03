@@ -61,7 +61,7 @@ export const RULES = [
   {
     risk: "high",
     label: "CI ou pipeline",
-    pattern: /(^|\/)(\.github|\.gitlab|\.archon|\.t3)\/|(^|\/)\.gitlab-ci\.ya?ml$/,
+    pattern: /(^|\/)(\.github|\.gitlab|\.t3)\/|(^|\/)\.gitlab-ci\.ya?ml$/,
   },
   {
     risk: "high",

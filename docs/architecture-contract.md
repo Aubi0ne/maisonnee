@@ -92,7 +92,7 @@ Une correction qui reste à l'étage 4 est une dette : elle reviendra. Le passag
 **trois choses dans le même changement** : la règle, un **canary** qui prouve qu'elle mord, et la
 correction des **instances existantes** (sinon l'agent les recopie).
 
-`bun run guardrail:mine` agrège les findings des runs Archon et propose les motifs récurrents :
+`bun run guardrail:mine` agrège les findings des runs T3 et propose les motifs récurrents :
 c'est le point de départ de la montée, pas la montée elle-même.
 
 ## 7. Ce que ce contrat ne fait pas
