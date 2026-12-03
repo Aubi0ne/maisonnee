@@ -40,6 +40,11 @@ OpenCode…) ; `CLAUDE.md` ne fait que l'importer.
 - UI : DESIGN.md (tokens, `components/ui`, états vide/chargement/erreur, clair + sombre, a11y AA) ;
   textes dans `src/web/lib/i18n/fr.ts` ; tout nouvel écran va dans `e2e/screens.ts`.
 - Pas de secret dans le repo ; config par variables d'environnement (`.env.example` à jour).
+- Skills : une seule source, le home (`~/.claude/skills` → agent-kit) ; ne jamais vendoriser un
+  skill dans `.claude/skills/`.
+- PR : lancer `just risk main` et reporter le verdict dans `## Risque` en tête du corps ; un rayon
+  élevé ne s'auto-merge jamais (données, déploiement, dépendances, CI, gate, auth = porte à sens
+  unique).
 - Conventional Commits ; la MR référence le ticket (`Closes #N`) ; squash merge.
 
 ## Contrat avec les workflows Archon (`.archon/`)
@@ -49,4 +54,5 @@ OpenCode…) ; `CLAUDE.md` ne fait que l'importer.
   `$SHOTS_DIR/<écran>-<thème>.png`, pour la revue de design (`docs/agents/design-review.md`).
 - `e2e` : parcours critiques Playwright (`--trace off`).
 - Tracker `docs/agents/issue-tracker.md`, labels `docs/agents/triage-labels.md`, releases
-  `docs/agents/releases.md`. Skills vendorisés dans `.claude/skills/` (mattpocock/skills@d653911).
+  `docs/agents/releases.md`. Skills fournis par le home (symlinks `~/.claude/skills` → agent-kit) ;
+  aucun skill vendorisé dans le repo.
