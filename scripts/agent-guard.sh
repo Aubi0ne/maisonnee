@@ -6,9 +6,14 @@
 #   2. touche une config lint/types sans entrée dans docs/lint-opt-outs.md → jamais levable ;
 #   3. supprime un fichier de test                                  ┐
 #   4. ajoute une suppression inline de lint/types                  │ levables par
-#   5. modifie un fichier protégé (garde-fous, CI, hooks, recettes)  │ ALLOW_GUARD_CHANGES=1
+#   5. modifie un fichier protégé (garde-fous, CI, hooks, recettes,
+#      setup et reporters du runner de tests)                       │ ALLOW_GUARD_CHANGES=1
 #   6. modifie ou supprime une ADR existante (append-only)          │
-#   7. emploie un terme « _Avoid_ » de GLOSSARY.md                   ┘
+#   7. emploie un terme « _Avoid_ » de GLOSSARY.md                   │
+#   8. ajoute un hook/preload du runner de tests (bunfig, setup,    │
+#      reporter) : il peut réécrire tous les verdicts                │
+#   9. retire des assertions d'un test ou une ligne de preuve d'une │
+#      carte docs/features/*.md                                      ┘
 # ALLOW_GUARD_CHANGES=1 est une décision HUMAINE (label CI « allow-guard-changes »). Un Home peut
 # déléguer l'exécution de cette décision par écrit (global/AGENTS.md) : l'agent pose alors le label
 # lui-même, avec la justification dans la PR, et n'utilise jamais la variable en local pour pousser.
@@ -43,6 +48,14 @@ lintcfg='(^|/)\.?(eslint|oxlint|oxfmt|biome|prettier|stylelint|markdownlint)[^/]
 (^|/)knip\.jsonc?$
 (^|/)\.importlinter$'
 
+# Setup et reporters du runner de tests : ils s'exécutent autour de chaque test et peuvent en
+# réécrire le verdict sans toucher un seul test. `bunfig.toml` porte les preload de Bun.
+runner='(^|/)bunfig\.toml$
+(^|/)(vitest|jest)\.(setup|workspace)[^/]*$
+(^|/)setupTests\.[cm]?[jt]sx?$
+(^|/)global[-_.]?([Ss]etup|[Tt]eardown)\.[cm]?[jt]s$
+(^|/)[^/]*\.reporter\.[cm]?[jt]s$'
+
 # Fichiers protégés : les garde-fous eux-mêmes, la CI, les hooks, les permissions d'agent, les configs.
 protected="(^|/)agent-guard[^/]*\$
 (^|/)scripts/(check|canaries|ratchet|drift|conventional|changed-files|legacy-hooks|deploy|promote|release)\\.sh\$
@@ -59,6 +72,7 @@ protected="(^|/)agent-guard[^/]*\$
 (^|/)harness\\.json\$
 (^|/)cliff\\.toml\$
 (^|/)CODEOWNERS\$
+$runner
 $lintcfg"
 if [ -n "${AGENT_GUARD_PROTECTED_EXTRA:-}" ]; then protected="$protected
 $AGENT_GUARD_PROTECTED_EXTRA"; fi
@@ -81,6 +95,10 @@ skip:[[:space:]]*(true|\")"
 suppress='eslint-disable|oxlint-disable|biome-ignore|@ts-ignore|@ts-nocheck|@ts-expect-error
 #[[:space:]]*type:[[:space:]]*ignore|#[[:space:]]*noqa|#[[:space:]]*pylint:[[:space:]]*disable|#[[:space:]]*pyright:[[:space:]]*ignore
 //[[:space:]]*nolint|#!?\[allow\(|@SuppressWarnings|rubocop:disable|phpstan-ignore|@phpstan-ignore|#pragma warning disable'
+
+# Assertions (règle 9) : motifs multi-langages. Un retrait net d'assertion est une preuve qui
+# maigrit (STD-034) ; un déplacement ou un renommage à solde nul passe.
+assertion='(^|[^[:alnum:]_$])(expect[[:space:]]*\(|assert[A-Za-z_]*|should|t\.Assert|\.to[A-Z][A-Za-z]*[[:space:]]*\()'
 
 pkg_scripts='^[+-][[:space:]]*"(lint|format|typecheck|type-check|check|test)[^"]*"[[:space:]]*:'
 
@@ -165,6 +183,39 @@ $hits"
 hits=$(printf '%s\n' "$scanned" | grep -E "$suppress" || true)
 [ -z "$hits" ] || add_soft "suppression inline lint/types ajoutée :
 $hits"
+
+# Règle 9a : un test modifié ne perd pas d'assertion (STD-034). Un déplacement dans le fichier ou
+# un renommage sans changement est à solde nul ; un fichier ajouté n'a rien retiré.
+counts=$(git diff -U0 --no-color --no-ext-diff "$mb" -- | RE="$tests" AS="$assertion" SKIP='(^|/)canaries/' awk '
+  BEGIN { re = ENVIRON["RE"]; as = ENVIRON["AS"]; skip = ENVIRON["SKIP"] }
+  /^\+\+\+ / { f = substr($0, 7); sub(/^b\//, "", f); next }
+  /^-/ && !/^---/ { if (f !~ skip && f ~ re && $0 ~ as) r[f]++; next }
+  /^\+/ && !/^\+\+\+/ { if (f !~ skip && f ~ re && $0 ~ as) a[f]++; next }
+  END { for (x in r) printf "%s\t%d\t%d\n", x, r[x], a[x]; for (x in a) if (!(x in r)) printf "%s\t%d\t%d\n", x, 0, a[x] }')
+while IFS=$tab read -r f removed added; do
+  [ -n "$f" ] || continue
+  [ "$removed" -gt "$added" ] || continue
+  add_soft "assertions nettes retirées : $f (-$removed/+$added)"
+done <<EOF
+$counts
+EOF
+
+# Règle 9b : une carte de feature ne perd pas de ligne dans sa section « ## Preuves » sans ajout
+# équivalent (même diff en pleine contexte pour connaître la section de chaque ligne).
+counts=$(git diff -U100000 --no-color --no-ext-diff "$mb" -- ':(glob)**/docs/features/*.md' | SKIP='(^|/)canaries/' awk '
+  BEGIN { skip = ENVIRON["SKIP"] }
+  /^diff --git / { f = $3; sub(/^a\//, "", f); insegment = 0; next }
+  /^[-+ ]## / { insegment = (substr($0, 2) ~ /^## Preuves[[:space:]]*$/) ; next }
+  /^-/ && !/^---/ { if (f !~ skip && insegment && substr($0, 2) ~ /[^[:space:]]/) r[f]++; next }
+  /^\+/ && !/^\+\+\+/ { if (f !~ skip && insegment && substr($0, 2) ~ /[^[:space:]]/) a[f]++; next }
+  END { for (x in r) printf "%s\t%d\t%d\n", x, r[x], a[x]; for (x in a) if (!(x in r)) printf "%s\t%d\t%d\n", x, 0, a[x] }')
+while IFS=$tab read -r f removed added; do
+  [ -n "$f" ] || continue
+  [ "$removed" -gt "$added" ] || continue
+  add_soft "preuve retirée d'une carte de feature : $f (-$removed/+$added)"
+done <<EOF
+$counts
+EOF
 
 hits=$(git diff -U0 --no-color "$mb" -- package.json '**/package.json' 2>/dev/null | grep -E "$pkg_scripts" || true)
 if [ -n "$hits" ]; then
