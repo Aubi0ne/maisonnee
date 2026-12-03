@@ -2,8 +2,8 @@
 
 > Reprise de la spec Mentalow (`~/workspace/mentalow/docs/superpowers/specs/2026-10-28-mentalow-design.md`
 > et décisions ultérieures), réécrite comme produit fini : même thèse, même modèle, qualité « app Apple/Google ».
-> Ce document est l'entrée du workflow Archon `new-feature` ; les décisions de détail qui en sortent
-> sont tracées dans `GLOSSARY.md` et `docs/adr/`.
+> Ce document est l'entrée du grill (skills `grilling` et `domain-modeling`) ; les décisions de
+> détail qui en sortent sont tracées dans `GLOSSARY.md` et `docs/adr/`.
 
 ## 1. Thèse
 

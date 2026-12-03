@@ -47,9 +47,8 @@ OpenCode…) ; `CLAUDE.md` ne fait que l'importer.
   unique).
 - Conventional Commits ; la MR référence le ticket (`Closes #N`) ; squash merge.
 
-## Contrat avec les workflows Archon (`.archon/`)
-- `check` : lancé par `.archon/scripts/checks.sh` à chaque tour de review, avant la MR et dans
-  `pr-feedback`.
+## Contrat avec les workflows T3 (`.t3/workflows` du kit)
+- `check` : `just check`, lancé à chaque tour de review, avant la MR et dans la boucle de feedback.
 - `shots` : captures Playwright (iPhone 15, clair + sombre, base de démo seedée temporaire) dans
   `$SHOTS_DIR/<écran>-<thème>.png`, pour la revue de design (`docs/agents/design-review.md`).
 - `e2e` : parcours critiques Playwright (`--trace off`).

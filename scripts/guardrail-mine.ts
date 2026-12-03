@@ -1,4 +1,4 @@
-// `bun run guardrail:mine` : agrège les findings des runs Archon (leurs `pr.md`) pour repérer les
+// `bun run guardrail:mine` : agrège les findings des runs T3 (leurs `pr.md`) pour repérer les
 // corrections qui reviennent. Ne propose pas de règle lui-même : il rend le corpus lisible, l'humain
 // ou l'agent choisit l'étage de l'échelle (docs/architecture-contract.md §6).
 import { readFileSync, writeFileSync } from "node:fs";
@@ -29,7 +29,7 @@ function parseArgs(argv: readonly string[]): Args {
   };
 }
 
-/** Les corps de PR produits par les runs (Archon et le harness T3). */
+/** Les corps de PR produits par les runs du harness T3. */
 export function corpusFiles(dir: string): readonly string[] {
   const patterns = [
     "workspaces/*/*/artifacts/runs/*/pr.md",
@@ -43,10 +43,7 @@ export function corpusFiles(dir: string): readonly string[] {
 }
 
 function defaultDirs(): readonly string[] {
-  return [
-    process.env["ARCHON_HOME"] ?? join(homedir(), "data/archon"),
-    join(homedir(), ".local/state/home-repo"),
-  ];
+  return [join(homedir(), ".local/state/home-repo")];
 }
 
 function main(argv: readonly string[]): number {

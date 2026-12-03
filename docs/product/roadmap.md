@@ -1,8 +1,8 @@
 # Roadmap V1 — vagues de livraison
 
-Chaque vague passe par le workflow Archon `new-feature` (grill → découpage en tickets verticaux →
-tracker) puis `ticket-to-pr` ticket par ticket (dispatcher, limite WIP). La vague N+1 est grillée
-pendant que les agents livrent la vague N.
+Chaque vague passe par un grill interactif (skills `grilling` et `domain-modeling`), puis un
+découpage en tickets verticaux (`to-tickets`) et une livraison ticket par ticket via le workflow T3
+`ticket-to-pr` (limite WIP). La vague N+1 est grillée pendant que les agents livrent la vague N.
 
 | Vague | Contenu (spec) | Démontrable à la fin |
 |---|---|---|

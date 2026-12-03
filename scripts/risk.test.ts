@@ -106,7 +106,7 @@ test("canari : chaque fichier protégé ou config lint du guard est classé high
     ".githooks/pre-commit",
     ".claude/settings.json",
     ".github/workflows/ci.yml",
-    ".archon/workflows/ticket-to-pr.yaml",
+    ".t3/workflows/ticket-to-pr.ts",
     "tsconfig.json",
     "playwright.config.ts",
     ".oxlintrc.json",

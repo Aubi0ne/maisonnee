@@ -9,3 +9,9 @@ ici, dans le même commit que le changement de configuration (ADR 0014).
 | `no-restricted-properties` (`Temporal.Now`) | `src/modules/clock/` | C'est le propriétaire de l'heure réelle. |
 | `node/no-process-env` | `src/server/main.ts`, `scripts/`, `e2e/`, `*.config.ts` | Propriétaires de l'environnement (le serveur le valide dans `config.ts`). |
 | `import/no-default-export` | `*.config.ts` | Vite, Playwright et drizzle-kit exigent un export par défaut. |
+
+## Config (hors règles)
+
+| Changement | Pourquoi |
+|---|---|
+| `.oxfmtrc.json` : `ignorePatterns` `.archon/**` retiré | Le dossier `.archon/` est supprimé (ADR 0019) ; ce n'est pas un assouplissement de règle. |

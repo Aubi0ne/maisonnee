@@ -1,5 +1,5 @@
 // `bun run check` (ADR 0014) : la seule définition de « c'est vert », identique en local, dans les
-// workflows Archon (.archon/scripts/checks.sh) et en CI. Dernière ligne : RESULT: PASS | FAIL (…).
+// workflows T3 (.t3/workflows) et en CI. Dernière ligne : RESULT: PASS | FAIL (…).
 import { adrStep } from "./lib/adr";
 import { composeStep } from "./lib/compose";
 import { command, runSteps } from "./lib/steps";

@@ -1,5 +1,5 @@
 name: Ticket
-description: Un changement à faire (agent ou humain). Les workflows Archon new-ticket / new-feature produisent le même format.
+description: Un changement à faire (agent ou humain). Même format que les tickets produits par le grill et `to-tickets`.
 labels:
   - needs-triage
 body:

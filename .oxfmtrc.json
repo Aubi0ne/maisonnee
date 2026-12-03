@@ -3,7 +3,6 @@
   "printWidth": 100,
   "ignorePatterns": [
     "docs/**",
-    ".archon/**",
     ".claude/**",
     ".github/ISSUE_TEMPLATE/**",
     "drizzle/**",
