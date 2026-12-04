@@ -43,6 +43,11 @@
         "object": "Temporal",
         "property": "Now",
         "message": "Seul src/modules/clock lit l'heure réelle : recevoir une horloge (Clock) en paramètre (ADR 0008)."
+      },
+      {
+        "object": "z",
+        "property": "custom",
+        "message": "Décrire l'entrée par un schéma Zod explicite (STD-011), pas z.custom."
       }
     ]
   },
@@ -50,7 +55,14 @@
     {
       "files": ["src/modules/clock/**"],
       "rules": {
-        "no-restricted-properties": "off"
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "z",
+            "property": "custom",
+            "message": "Décrire l'entrée par un schéma Zod explicite (STD-011), pas z.custom."
+          }
+        ]
       }
     },
     {
