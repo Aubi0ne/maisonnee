@@ -103,27 +103,60 @@ tracée, n'en change pas l'owner.
 « Annuler » juste après. _Avoid_ : archivée.
 
 **Inbox** (`Inbox`) : ponctuelles sans owner, en libre-service ; « Je prends » = devenir owner.
+Seule une ponctuelle peut être sans owner. _Avoid_ : à attribuer, non assignée.
+
+**Je prends** (`claim`) : geste par lequel un membre devient owner d'une ponctuelle de l'**Inbox**.
 
 ## Rappels
 
-**Rappel** (`Nudge`) : notification push à l'owner d'une tâche ou d'une étape. _Avoid_ : relance, alerte.
+**Rappel** (`Nudge`) : notification push à l'owner d'une **cible**, au plus une par cible et par 24 h.
+_Avoid_ : relance, alerte.
 
-**Rappel auto** : rappel envoyé par l'app pour une tâche 🤖 due ou une étape en retard.
+**Cible** (`NudgeTarget`) : ce sur quoi porte un **rappel** : une tâche, ou une étape d'un **cycle**.
 
-**Ça urge** : demande de rappel faite par un membre sur la tâche d'un autre, sans texte libre.
+**Rappel auto** : rappel envoyé par l'app pour une tâche 🤖 due (hors cycle en cours) ou une **étape
+en retard**, chaque matin tant qu'elle le reste.
 
-**Heures calmes** (`quietHours`) : plage sans aucun push (défaut 21 h – 8 h, fuseau du foyer).
+**Ça urge** (`urge`) : demande de rappel faite par un membre sur la tâche d'un autre, sans texte libre ;
+partage la limite de 24 h avec le rappel auto. _Avoid_ : relance, rappel manuel.
+
+**Heures calmes** (`quietHours`) : plage sans aucun push (défaut 21 h – 8 h, fuseau du foyer) ; un
+rappel qui y tombe est **différé** à leur fin, jamais perdu.
+
+**Appareil abonné** (`PushSubscription`) : appareil d'un membre qui a activé les notifications ;
+un rappel part sur tous les appareils abonnés de son destinataire. _Avoid_ : token, device.
+
+**Fait ✓** : action d'une notification qui **valide** la cible du rappel sans ouvrir l'app.
 
 ## Gouvernance et équité
 
-**Proposition** (`Proposal`) : création, modification ou suppression de tâche en attente de validation ;
-acceptée tacitement après 48 h.
+**Proposition** (`Proposal`) : changement de **règle** de tâche (création de routine, modification de
+rythme, délai max, échéance, owner, étapes ou poids, suppression) en attente d'un **valideur** ;
+l'état actuel reste en vigueur jusqu'à son acceptation. _Avoid_ : demande, brouillon.
+
+**Valideur** : membre qui peut accepter ou refuser une **proposition** : celui à qui elle donne la
+tâche, sinon tout autre membre (ou tout autre admin, selon la **règle de validation**). _Avoid_ : approbateur.
+
+**Règle de validation** (`validationRule: any_other_member | admins`) : réglage du foyer qui dit qui
+peut être **valideur**.
+
+**Acceptation tacite** : acceptation automatique d'une **proposition** restée 48 h sans réponse.
+
+**Refuser** (`reject`) : écarter une **proposition**, avec un motif court optionnel. **Retirer**
+(`withdraw`) : son auteur l'abandonne. _Avoid_ : rejeter, annuler (réservé aux validations).
+
+**Changement direct** : modification appliquée sans **proposition** : titre, emoji, notes,
+déclenchement de sa tâche, ponctuelle créée pour soi ou dans l'**Inbox**, **Je prends**.
 
 **Poids** (`weights: { execution, thinking }`) : notes 1-3 d'exécution (temps + pénibilité) et de
 pensée (anticipation + décision).
 
-**Charge à penser / à faire** : part des poids pensée (tâches 🧠) / exécution portée par chaque membre.
+**Charge à penser / à faire** : part des poids pensée (tâches 🧠) / exécution portée par chaque membre,
+sur les tâches actives qui ont un owner ; une étape porte sa part des poids de sa routine.
 
-**Seuil de tolérance** : 60 % ; au-delà, alerte douce, jamais de classement.
+**Seuil de tolérance** : 1,2 × la part équitable (60 % à deux) ; au-delà, alerte douce, jamais de classement.
+
+**Levier** : geste proposé par l'alerte d'équité pour rééquilibrer : « Passer en 🤖 » ou « Je la
+prends ». _Avoid_ : solution, correction.
 
 **Activité** (`Activity`) : journal immuable de qui a fait quoi et quand.
