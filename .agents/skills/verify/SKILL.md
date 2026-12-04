@@ -22,16 +22,26 @@ Exécuter `VERIFY_ARTIFACTS_DIR="$VERIFY_ARTIFACTS_DIR" just verify` :
   en mode clair et sombre sur une base de démo seedée.
 - Si le ticket introduit un parcours ou critère non encore couvert par `e2e/`, le jouer aussi par
   l'interface publique (HTTP ou navigateur) et journaliser la sortie dans `$VERIFY_ARTIFACTS_DIR/scenario.log`.
+- Pour **tout écran ou action réseau touché** par le ticket, jouer au moins un **chemin dégradé** :
+  réponse serveur 500, session 401, ou action annulée (invite refusée, requête abandonnée). Le
+  journaliser dans `$VERIFY_ARTIFACTS_DIR/degraded.log` : action jouée, réponse observée, état de
+  l'écran après l'échec (message, bouton « Réessayer », contrôle qui n'est plus bloqué en chargement).
 
 ## 2. Preuve attendue
 - `$VERIFY_ARTIFACTS_DIR/e2e.log` : sortie complète Playwright (`passed`, 0 échec).
 - `$VERIFY_ARTIFACTS_DIR/shots.log` et captures `$VERIFY_ARTIFACTS_DIR/<écran>-<thème>.png`.
 - `$VERIFY_ARTIFACTS_DIR/scenario.log` si un contrôle supplémentaire spécifique au ticket a été joué.
+- `$VERIFY_ARTIFACTS_DIR/degraded.log` pour chaque écran ou action réseau touché : le chemin dégradé
+  joué et l'état observé.
 
 ## 3. Critères d'échec (n'importe lequel suffit)
 - Le build ou le serveur échoue à démarrer.
 - Un test Playwright échoue ou un critère `AC-n` n'est pas observé.
 - Erreur non gérée ou stack trace serveur/console pendant le scénario.
+- Un contrôle reste bloqué en chargement, une erreur s'affiche sans bouton « Réessayer », ou une
+  promesse est rejetée sans gestion (rejet non capturé dans la console).
+- Le chemin dégradé d'un écran ou d'une action réseau touché n'a pas été joué, ou `degraded.log`
+  manque.
 - Un artefact attendu manque ou est vide.
 
 ## 4. Rendre compte

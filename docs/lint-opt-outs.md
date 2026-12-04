@@ -10,6 +10,12 @@ ici, dans le même commit que le changement de configuration (ADR 0014).
 | `node/no-process-env` | `src/server/main.ts`, `scripts/`, `e2e/`, `*.config.ts` | Propriétaires de l'environnement (le serveur le valide dans `config.ts`). |
 | `import/no-default-export` | `*.config.ts` | Vite, Playwright et drizzle-kit exigent un export par défaut. |
 
+## Règles ajoutées
+
+| Règle | Portée | Pourquoi |
+|---|---|---|
+| `no-restricted-properties` (`z.custom`) | tout le repo | Un `z.custom` est une assertion de type, pas un schéma : décrire l'entrée par un schéma Zod explicite (STD-011 ; rétro du 2026-11-30, P1). |
+
 ## Config (hors règles)
 
 | Changement | Pourquoi |

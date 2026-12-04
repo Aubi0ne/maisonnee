@@ -260,6 +260,11 @@ const LINT_CANARIES: readonly (readonly [rule: string, file: string, content: st
     "src/server/now.ts",
     `export const now = () => Temporal.Now.instant();\n`,
   ],
+  [
+    "eslint(no-restricted-properties)",
+    "src/server/custom-schema.ts",
+    `import { z } from "zod";\nexport const s = z.custom();\n`,
+  ],
   ["import(no-default-export)", "src/server/default.ts", `export default 1;\n`],
   ["typescript(no-explicit-any)", "src/server/any.ts", `export const f = (x: any) => x;\n`],
   [
