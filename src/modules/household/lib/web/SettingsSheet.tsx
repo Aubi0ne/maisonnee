@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { useState } from "react";
+import { Button } from "../../../../web/components/ui/Button";
 import { ICON_STROKE_WIDTH } from "../../../../web/components/ui/icon";
 import { ListRow, ListSection } from "../../../../web/components/ui/ListSection";
 import { Sheet } from "../../../../web/components/ui/Sheet";
@@ -53,15 +54,11 @@ function isDirty(
   );
 }
 
-/** L'action « Enregistrer » du haut de la sheet, réservée à un admin. */
-function confirmFor(editable: boolean, disabled: boolean, onConfirm: () => void) {
-  return editable ? { confirm: { label: text.save, onConfirm, disabled } } : {};
-}
-
 /**
  * Réglages du foyer (spec §4.4, §4.5, ADR 0021), sheet adressable par `?reglages` : un admin
  * règle les heures calmes et qui valide les propositions ; les autres membres les lisent. Les
- * changements sont directs (pas de proposition) et enregistrés par « Enregistrer ».
+ * changements sont directs (pas de proposition) ; la sheet ne se ferme qu'une fois le PATCH
+ * accepté, pour qu'un échec réseau garde la saisie et propose de réessayer.
  */
 export function SettingsSheet() {
   const { data } = useQuery(meQuery);
@@ -70,17 +67,31 @@ export function SettingsSheet() {
   const sheet = useSettingsSheet();
   const draft = useDraft(me?.household);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<"invalid_quiet_hours" | "failed">();
   const editable = me?.member.role === "admin";
   const invalidHours = draft.hours !== undefined && draft.hours.startHour === draft.hours.endHour;
+  const dirty = isDirty(me?.household, draft.hours, draft.rule);
 
   function close() {
+    setError(undefined);
     draft.reset();
     sheet.close();
+  }
+
+  function changeHours(hours: QuietHours) {
+    setError(undefined);
+    draft.setHours(hours);
+  }
+
+  function changeRule(rule: ValidationRule) {
+    setError(undefined);
+    draft.setRule(rule);
   }
 
   async function save() {
     if (!draft.hours || !draft.rule) return;
     setBusy(true);
+    setError(undefined);
     const outcome = await update({ quietHours: draft.hours, validationRule: draft.rule });
     setBusy(false);
     if (outcome.ok) {
@@ -88,9 +99,7 @@ export function SettingsSheet() {
       close();
       return;
     }
-    toast({
-      message: outcome.reason === "invalid_quiet_hours" ? text.invalidHours : text.failed,
-    });
+    setError(outcome.reason);
   }
 
   return (
@@ -101,14 +110,48 @@ export function SettingsSheet() {
       }}
       title={text.sheetTitle}
       closeLabel={fr.profile.close}
-      {...confirmFor(
-        editable,
-        !isDirty(me?.household, draft.hours, draft.rule) || invalidHours || busy,
-        () => void save(),
-      )}
     >
-      <SettingsBody me={me} draft={draft} editable={editable} />
+      <SettingsBody
+        me={me}
+        draft={draft}
+        editable={editable}
+        onHoursChange={changeHours}
+        onRuleChange={changeRule}
+      />
+      {editable ? (
+        <SaveBar
+          error={error}
+          busy={busy}
+          disabled={invalidHours || (!error && !dirty)}
+          onSave={() => void save()}
+        />
+      ) : null}
     </Sheet>
+  );
+}
+
+function SaveBar({
+  error,
+  busy,
+  disabled,
+  onSave,
+}: {
+  error: "invalid_quiet_hours" | "failed" | undefined;
+  busy: boolean;
+  disabled: boolean;
+  onSave: () => void;
+}) {
+  return (
+    <div className="sticky bottom-0 z-10 -mx-4 mt-6 flex flex-col gap-2 border-t border-separator bg-bg px-4 pt-3 pb-1 min-[390px]:-mx-5 min-[390px]:px-5">
+      {error ? (
+        <p role="alert" className="text-center text-subhead text-label">
+          {error === "invalid_quiet_hours" ? text.invalidHours : text.failed}
+        </p>
+      ) : null}
+      <Button className="w-full" loading={busy} disabled={disabled} onClick={onSave}>
+        {error ? text.retry : text.save}
+      </Button>
+    </div>
   );
 }
 
@@ -116,10 +159,14 @@ function SettingsBody({
   me,
   draft,
   editable,
+  onHoursChange,
+  onRuleChange,
 }: {
   me: Me | undefined;
   draft: Draft;
   editable: boolean;
+  onHoursChange: (hours: QuietHours) => void;
+  onRuleChange: (rule: ValidationRule) => void;
 }) {
   if (!me || !draft.hours || !draft.rule) {
     return <Skeleton className="mt-2 h-48 w-full rounded-row" />;
@@ -130,8 +177,8 @@ function SettingsBody({
       hours={draft.hours}
       rule={draft.rule}
       editable={editable}
-      onHoursChange={draft.setHours}
-      onRuleChange={draft.setRule}
+      onHoursChange={onHoursChange}
+      onRuleChange={onRuleChange}
     />
   );
 }

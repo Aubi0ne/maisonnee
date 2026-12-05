@@ -18,6 +18,7 @@ proposition, et le résumé reste visible sur l'écran Foyer.
 | Un admin change les réglages, un membre est refusé, une plage vide ou une règle inconnue est rejetée | `bun test src/modules/household/tests/settings.test.ts` | Les défauts, l'écriture admin et les refus passent |
 | `PATCH /api/household/settings` renvoie le foyer à jour, 403 à un membre et 400 aux réglages invalides | `bun test src/server/tests/household-settings.test.ts` | Les statuts et l'état relu par `GET /api/me` passent |
 | Un admin règle 22 h–7 h et « Admins », un membre invité les lit sans bouton d'enregistrement | `bun run e2e` | `un admin règle les heures calmes et qui valide, un membre les lit sans les changer` passe |
+| Un échec réseau garde la saisie, l'annonce et « Réessayer » l'enregistre | `bun run e2e` | `un échec d'enregistrement garde la saisie et propose de réessayer` passe |
 | Les réglages sont adressables par `?reglages` et se referment par « Fermer » | `bun run e2e` | `les réglages sont adressables par ?reglages et « Fermer » les referme` passe |
 | L'apparence claire et sombre des réglages est conforme | `bun run shots` | `foyer-reglages-{light,dark}.png` sont produites |
 

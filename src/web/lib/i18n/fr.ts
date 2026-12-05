@@ -266,6 +266,7 @@ export const fr = {
       readOnly: "Seul un admin peut modifier ces réglages.",
       invalidHours: "Le début et la fin doivent être différents.",
       save: "Enregistrer",
+      retry: "Réessayer",
       saved: "Réglages enregistrés",
       failed: "Les réglages n’ont pas pu être enregistrés. Réessaie dans un instant.",
       summary: (start: number, end: number) => `${start} h – ${end} h`,

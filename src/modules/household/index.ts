@@ -203,26 +203,29 @@ const isInQuietRange = (hour: number, { startHour, endHour }: QuietHours): boole
 /**
  * La prochaine fin d'heures calmes après `instant`, à l'heure pleine locale. On propose les deux
  * occurrences d'une heure locale qui existe deux fois (passage à l'heure d'hiver) et la borne de la
- * transition quand l'heure de fin a été sautée (passage à l'heure d'été).
+ * transition quand l'heure de fin a été sautée (passage à l'heure d'été). Une borne qui laisserait
+ * encore la plage active — 3 h–2 h à 03:00 le jour du saut — ne termine rien : on prend la
+ * suivante.
  */
 function quietHoursEnd(
   instant: Temporal.Instant,
   timeZone: string,
-  endHour: number,
+  quietHours: QuietHours,
 ): Temporal.Instant {
   const date = instant.toZonedDateTimeISO(timeZone).toPlainDate();
-  const candidates = [0, 1].flatMap((days) =>
+  const candidates = [0, 1, 2].flatMap((days) =>
     (["compatible", "later"] as const).map((disambiguation) =>
       date
         .add({ days })
-        .toPlainDateTime(Temporal.PlainTime.from({ hour: endHour }))
+        .toPlainDateTime(Temporal.PlainTime.from({ hour: quietHours.endHour }))
         .toZonedDateTime(timeZone, { disambiguation })
         .toInstant(),
     ),
   );
   const end = candidates
     .filter((candidate) => Temporal.Instant.compare(candidate, instant) > 0)
-    .toSorted(Temporal.Instant.compare)[0];
+    .toSorted(Temporal.Instant.compare)
+    .find((candidate) => !isInQuietRange(candidate.toZonedDateTimeISO(timeZone).hour, quietHours));
   if (!end) throw new Error(`Aucune fin d'heures calmes après ${instant.toString()}`);
   return end;
 }
@@ -238,7 +241,7 @@ export function quietHoursAt(
 ): QuietHoursWindow {
   const hour = instant.toZonedDateTimeISO(timeZone).hour;
   if (!isInQuietRange(hour, quietHours)) return { active: false };
-  return { active: true, endsAt: quietHoursEnd(instant, timeZone, quietHours.endHour) };
+  return { active: true, endsAt: quietHoursEnd(instant, timeZone, quietHours) };
 }
 
 export type CreateHouseholdFailure =

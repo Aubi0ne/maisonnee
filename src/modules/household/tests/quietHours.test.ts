@@ -107,6 +107,19 @@ test("une fin qui tombe dans l'heure sautée se cale sur la fin de la transition
   expect(quietHoursAt(before, paris, { startHour: 21, endHour: 2 }).active).toBe(true);
 });
 
+test("une fin sautée qui laisse encore la plage active est repoussée au lendemain", () => {
+  // 3 h–2 h : le 29 mars 2026 à 03:00 locales, la plage est encore active (3 ≥ 3) ; la borne
+  // sautée ne peut donc pas la terminer, la vraie fin est le 30 mars à 02:00 locales.
+  const window = quietHoursAt(at("2026-03-28T23:30:00Z"), paris, { startHour: 3, endHour: 2 });
+
+  expect(window.active).toBe(true);
+  expect(window.active && window.endsAt.toString()).toBe("2026-03-30T00:00:00Z");
+  const before = window.active
+    ? window.endsAt.subtract({ nanoseconds: 1 })
+    : at("1970-01-01T00:00Z");
+  expect(quietHoursAt(before, paris, { startHour: 3, endHour: 2 }).active).toBe(true);
+});
+
 test("les réglages valides sont normalisés, les heures hors 0–23 et une plage vide refusées", () => {
   expect(
     validateHouseholdSettings({
@@ -165,6 +178,30 @@ const instant = integer({ min: 0, max: 5 * 365 * 24 * 3600 }).map((seconds) =>
 
 const isInRange = (hour: number, { startHour, endHour }: QuietHours) =>
   startHour < endHour ? hour >= startHour && hour < endHour : hour >= startHour || hour < endHour;
+
+// Autour du 29 mars 2026 à Paris, 02:00 n'existe pas : la propriété vérifie que la borne choisie
+// termine bien la plage, même quand l'heure de fin sautée laisse encore la plage active (3 h–2 h).
+const aroundSpringForward = integer({ min: -24 * 3600, max: 24 * 3600 }).map((seconds) =>
+  at("2026-03-29T01:00:00Z").add({ seconds }),
+);
+const startHourExceptEnd = integer({ min: 0, max: 23 }).map((hour) => (hour === 2 ? 3 : hour));
+
+test("autour de l'heure sautée, la fin choisie ne laisse jamais la plage active", () => {
+  assert(
+    property(aroundSpringForward, startHourExceptEnd, (moment, startHour) => {
+      const range: QuietHours = { startHour, endHour: 2 };
+      const window = quietHoursAt(moment, paris, range);
+      if (!window.active) return true;
+      const { endsAt } = window;
+      const endHour = endsAt.toZonedDateTimeISO(paris).hour;
+      if (endHour !== 2 && endHour !== 3) return false;
+      return (
+        !quietHoursAt(endsAt, paris, range).active &&
+        quietHoursAt(endsAt.subtract({ nanoseconds: 1 }), paris, range).active
+      );
+    }),
+  );
+});
 
 test("quelle que soit la plage et l'instant, l'état est celui de l'heure locale et la fin est cohérente", () => {
   assert(

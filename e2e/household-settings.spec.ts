@@ -91,6 +91,38 @@ test("un admin règle les heures calmes et qui valide, un membre les lit sans le
   await expect(sheet).toBeHidden();
 });
 
+test("un échec d'enregistrement garde la saisie et propose de réessayer", async ({ page }) => {
+  await openSettings(page);
+  await step(page, "increase", settings.quietHours.start).click();
+
+  // Le réseau tombe : la sheet reste ouverte, la valeur saisie est là, « Réessayer » est proposé.
+  await page.route("**/api/household/settings", (route) => route.abort());
+  await settingsSheet(page).getByRole("button", { name: settings.save }).click();
+
+  const sheet = settingsSheet(page);
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("alert")).toHaveText(settings.failed);
+  await expect(sheet.getByRole("button", { name: settings.retry })).toBeVisible();
+  await expect(sheet.getByText("22 h", { exact: true })).toBeVisible();
+
+  // Le réseau revient : « Réessayer » enregistre la même saisie.
+  await page.unroute("**/api/household/settings");
+  await sheet.getByRole("button", { name: settings.retry }).click();
+  await expect(sheet).toBeHidden();
+  await expect
+    .poll(async () => householdOf(page))
+    .toMatchObject({ quietHours: { startHour: 22, endHour: 8 } });
+
+  // Remet la valeur par défaut pour les autres parcours.
+  await openSettings(page);
+  await step(page, "decrease", settings.quietHours.start).click();
+  await settingsSheet(page).getByRole("button", { name: settings.save }).click();
+  await expect(settingsSheet(page)).toBeHidden();
+  await expect
+    .poll(async () => householdOf(page))
+    .toMatchObject({ quietHours: { startHour: 21, endHour: 8 } });
+});
+
 test("les réglages sont adressables par ?reglages et « Fermer » les referme", async ({ page }) => {
   await page.goto("/foyer?reglages");
 
