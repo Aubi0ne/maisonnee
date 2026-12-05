@@ -7,6 +7,13 @@ export const households = sqliteTable("households", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   timeZone: text("time_zone").notNull(),
+  /** Heures calmes locales `[début, fin)`, 0–23 et distinctes (spec §4.4). */
+  quietStartHour: integer("quiet_start_hour").notNull().default(21),
+  quietEndHour: integer("quiet_end_hour").notNull().default(8),
+  /** Qui valide les propositions (spec §4.5, ADR 0021). */
+  validationRule: text("validation_rule", { enum: ["any_other_member", "admins"] })
+    .notNull()
+    .default("any_other_member"),
   createdAt: text("created_at").notNull(),
 });
 

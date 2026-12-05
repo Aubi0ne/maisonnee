@@ -50,6 +50,13 @@
       "when": 1796247115753,
       "tag": "0006_gray_la_nuit",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796430035404,
+      "tag": "0007_brave_whirlwind",
+      "breakpoints": true
     }
   ]
 }

@@ -10,11 +10,15 @@ import {
   avatarOf,
   firstFreeTint,
   isAvatarEmoji,
+  validateHouseholdSettings,
   validateMemberName,
   validateNewHousehold,
   type CreateHouseholdFailure as InvalidInput,
   type CreateHouseholdInput,
   type HouseholdMemberView,
+  type HouseholdSettings,
+  type HouseholdSettingsFailure,
+  type HouseholdSettingsInput,
   type Me,
   type MemberView,
   type UpdateProfileInput,
@@ -104,12 +108,42 @@ export function getMe(
   const others = storage.listOtherMembers(memberId);
   return {
     member: toMemberView(member),
-    household: { name: household.name, timeZone: household.timeZone },
+    household: {
+      name: household.name,
+      timeZone: household.timeZone,
+      quietHours: household.quietHours,
+      validationRule: household.validationRule,
+    },
     availableTints: availableTints(
       others.map((other) => other.tint),
       member.tint,
     ),
   };
+}
+
+export type UpdateHouseholdSettingsFailure = HouseholdSettingsFailure | "forbidden" | "not_found";
+
+export type UpdateHouseholdSettingsResult =
+  | { readonly ok: true; readonly settings: HouseholdSettings }
+  | { readonly ok: false; readonly reason: UpdateHouseholdSettingsFailure };
+
+/**
+ * Change les réglages du foyer (heures calmes, règle de validation) : un admin seulement, et les
+ * réglages sont validés avant toute écriture. Le foyer n'a qu'un seul admin par action ; l'appelant
+ * relit `getMe` pour rendre l'état enregistré.
+ */
+export function updateHouseholdSettings(
+  storage: Pick<Storage, "findMember" | "updateHouseholdSettings">,
+  memberId: string,
+  input: HouseholdSettingsInput,
+): UpdateHouseholdSettingsResult {
+  const found = storage.findMember(memberId);
+  if (!found) return { ok: false, reason: "not_found" };
+  if (found.member.role !== "admin") return { ok: false, reason: "forbidden" };
+  const checked = validateHouseholdSettings(input);
+  if (!checked.ok) return checked;
+  storage.updateHouseholdSettings(found.household.id, checked.settings);
+  return checked;
 }
 
 /** Le patch du stockage : seuls les champs présents, l'avatar en emoji ou `null` (initiales). */

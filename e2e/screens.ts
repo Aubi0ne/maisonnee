@@ -212,6 +212,18 @@ export const screens: readonly Screen[] = [
     },
   },
   {
+    name: "foyer-reglages",
+    path: "/foyer?reglages",
+    instance: "demo",
+    auth: "alex",
+    prepare: async (page) => {
+      const sheet = page.getByRole("dialog", { name: fr.household.settings.sheetTitle });
+      await sheet.getByText(fr.household.settings.quietHours.title, { exact: true }).waitFor();
+      await sheet.getByRole("button", { name: fr.household.settings.save }).waitFor();
+      await settle(sheet);
+    },
+  },
+  {
     name: "invitation-sheet",
     path: "/foyer",
     instance: "demo",

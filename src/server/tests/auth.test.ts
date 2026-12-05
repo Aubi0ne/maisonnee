@@ -35,7 +35,12 @@ test("créer le foyer connecte son créateur, admin teinte 1, avec la passkey en
       avatar: { kind: "initials" },
       theme: "auto",
     },
-    household: { name: "La maison des Martin", timeZone: "Europe/Paris" },
+    household: {
+      name: "La maison des Martin",
+      timeZone: "Europe/Paris",
+      quietHours: { startHour: 21, endHour: 8 },
+      validationRule: "any_other_member",
+    },
     availableTints: [1, 2, 3, 4, 5, 6, 7, 8],
   });
 });

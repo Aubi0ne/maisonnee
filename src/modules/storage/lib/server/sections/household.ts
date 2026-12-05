@@ -2,10 +2,12 @@ import { and, eq, isNull, ne } from "drizzle-orm";
 import {
   checkMemberAction,
   sameMemberName,
+  type HouseholdSettings,
   type MemberAction,
   type Role,
   type Theme,
   type Tint,
+  type ValidationRule,
 } from "../../../../household";
 import type { Db } from "../database";
 import {
@@ -88,6 +90,8 @@ export type StoredHousehold = {
   readonly id: string;
   readonly name: string;
   readonly timeZone: string;
+  readonly quietHours: { readonly startHour: number; readonly endHour: number };
+  readonly validationRule: ValidationRule;
 };
 
 /** Issue d'un changement de rôle ou d'un retrait par un admin. */
@@ -110,6 +114,8 @@ export type HouseholdSection = {
   readonly listOtherMembers: (memberId: string) => readonly StoredMember[];
   /** Ajoute un membre à un foyer existant, avec sa passkey si elle est connue. */
   readonly addMember: (input: NewMember) => void;
+  /** Enregistre les réglages du foyer (heures calmes, règle de validation). */
+  readonly updateHouseholdSettings: (householdId: string, settings: HouseholdSettings) => void;
   /**
    * Met à jour le profil. L'index unique (foyer, teinte) garantit qu'une teinte prise entre-temps
    * donne `tint_taken`, même si deux requêtes arrivent ensemble.
@@ -262,6 +268,11 @@ export function householdSection(db: Db): HouseholdSection {
           id: row.household.id,
           name: row.household.name,
           timeZone: row.household.timeZone,
+          quietHours: {
+            startHour: row.household.quietStartHour,
+            endHour: row.household.quietEndHour,
+          },
+          validationRule: row.household.validationRule,
         },
       };
     },
@@ -285,6 +296,17 @@ export function householdSection(db: Db): HouseholdSection {
         )
         .all()
         .map(toStoredMember);
+    },
+
+    updateHouseholdSettings: (householdId, settings) => {
+      db.update(households)
+        .set({
+          quietStartHour: settings.quietHours.startHour,
+          quietEndHour: settings.quietHours.endHour,
+          validationRule: settings.validationRule,
+        })
+        .where(eq(households.id, householdId))
+        .run();
     },
 
     addMember: (input) =>
