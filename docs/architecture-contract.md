@@ -62,8 +62,10 @@ Un nouveau garde-fou sans message utile est un garde-fou qui sera contourné.
   classe entière d'erreurs. Candidat prioritaire.
 - **Invariants métier dans les tests, pas dans les types** : couverture anticipée, fuseau du foyer,
   idempotence des validations. Les propriétés fast-check les tiennent ; le compilateur non.
-- **Accessibilité et gestes** : `aria-label`, `aria-describedby`, zones de swipe. Vérifiés par E2E
-  et revue de design, pas par lint.
+- **Accessibilité et gestes** : rôles, noms accessibles, textes alternatifs, zoom non bloqué et
+  cibles tactiles 24 px (SC 2.5.8) sont mécanisés par `jsx-a11y` (oxlint) et axe sur chaque écran de
+  `e2e/screens.ts`, en clair et en sombre (`e2e/a11y-screens.spec.ts`). Les gestes (swipe), l'ordre
+  de tabulation réel et les règles axe `best-practice` restent vérifiés par revue.
 - **Commentaires** : aucune règle. Les commentaires d'historique (« ceci a été changé pour la PR
   #N ») restent possibles.
 - **Taille des PR** : pas de plafond. Un ticket vertical peut produire 4 500 lignes ; c'est le

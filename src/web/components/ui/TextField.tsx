@@ -52,7 +52,7 @@ export function TextField({
           trackLength(event.target.value);
           onChange?.(event);
         }}
-        className="h-12 w-full rounded-field bg-surface-2 px-4 text-body text-label placeholder:text-label-3 aria-invalid:ring-2 aria-invalid:ring-late aria-invalid:ring-inset"
+        className="h-12 w-full rounded-field bg-surface-2 px-4 text-body text-label placeholder:text-label-2 aria-invalid:ring-2 aria-invalid:ring-late aria-invalid:ring-inset"
       />
       {error ? <FieldError id={errorId} message={error} /> : null}
       <FieldFooter

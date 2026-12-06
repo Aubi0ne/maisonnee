@@ -39,10 +39,13 @@ Chiffres tabulaires (`font-variant-numeric: tabular-nums`) pour heures, compteur
 ### Couleur (OKLCH, clair + sombre, contraste AA vérifié)
 - **Fonds** : `bg` (gris chaud très clair / quasi-noir), `surface` (cartes, lignes), `surface-2`
   (champs, segments), `separator` (hairline 0,5 px).
-- **Texte** : `label` (primaire), `label-2` (secondaire, raisons), `label-3` (tertiaire, placeholders).
+- **Texte** : `label` (primaire), `label-2` (secondaire, raisons ; aussi les placeholders,
+  ≥ 5,6:1 dans les deux thèmes), `label-3` (tertiaire **jamais pour du texte** : icônes décoratives
+  et piste éteinte du `Switch`, ≥ 3:1 sur `surface`, SC 1.4.11).
 - **Accent** : indigo calme (`accent`), utilisé pour l'action principale, la sélection, les liens.
-- **Sémantique** : `late` (corail doux, jamais rouge vif), `done` (vert sauge), `warn` (ambre,
-  alertes d'équité), `info` (bleu).
+- **Sémantique** : `late` (corail doux, jamais rouge vif ; en clair ≥ 4,5:1 sur `bg`, `surface` et
+  `surface-2`), `done` (vert sauge ; en clair, texte `on-accent` dessus 5,43:1 et `done` sur
+  `done-soft` 4,82:1), `warn` (ambre, alertes d'équité), `info` (bleu).
 - **Membres** : 8 teintes à luminosité égale (`member-1`…`member-8`) attribuées à l'arrivée dans le
   foyer, modifiables ; utilisées pour avatars, pastilles d'owner, événements d'agenda, jauges.
 - Tags de déclenchement : 🤖 auto et 🧠 manuel en emoji + libellé accessible, jamais en couleur seule.
@@ -104,6 +107,11 @@ Contraste ≥ 4,5:1 (texte) / 3:1 (UI) dans les deux thèmes ; focus visible (an
 décalé) ; ordre de tabulation logique ; chaque geste a un équivalent bouton (swipe → menu de ligne) ;
 `aria-live="polite"` pour les toasts ; libellés explicites sur les icônes seules ; respect du zoom
 texte jusqu'à 200 % sans perte.
+
+Le socle est mécanisé : `jsx-a11y` (oxlint) sur le JSX et axe (`@axe-core/playwright`) sur chaque
+écran de `e2e/screens.ts`, en clair et en sombre (`e2e/a11y-screens.spec.ts`), avec les tags WCAG 2.1
+A/AA + SC 2.5.8 et un échec inconditionnel sur le zoom bloqué (`meta-viewport`). Les règles axe
+`best-practice` (repères, ordre des titres) restent hors périmètre.
 
 ## 6. Vérification
 

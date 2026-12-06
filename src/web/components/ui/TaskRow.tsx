@@ -148,14 +148,24 @@ const ITEM_CLASS =
  * Le geste a toujours l'équivalent bouton, et le glissement visuel est désactivé quand les
  * mouvements sont réduits.
  */
+/** Bouton transparent posé sur toute la zone : son nom accessible ne contient aucun texte visible,
+ * donc le texte de la ligne reste lisible et `aria-label` garde un libellé court (SC 2.5.3). */
+const OVERLAY_BUTTON_CLASS = "absolute inset-0 focus-visible:-outline-offset-2";
+
 export function TaskRow(props: TaskRowProps) {
   const { onAction, onOpen, openLabel, done = false, overdue = false } = props;
   if (!onAction) {
     return (
       <li className={ITEM_CLASS}>
-        <button type="button" aria-label={openLabel} onClick={onOpen} className={ROW_CLASS}>
+        <div className={ROW_CLASS}>
+          <button
+            type="button"
+            aria-label={openLabel}
+            onClick={onOpen}
+            className={OVERLAY_BUTTON_CLASS}
+          />
           <RowBody {...props} done={done} overdue={overdue} />
-        </button>
+        </div>
       </li>
     );
   }
@@ -251,34 +261,36 @@ function SwipeRow({
       ) : null}
       {onOpen ? (
         <div {...gesture} className={cn(SPLIT_ROW_CLASS, slide)}>
+          <span className="relative flex size-11 shrink-0 items-center justify-center">
+            <button
+              type="button"
+              aria-label={actionLabel}
+              onClick={tap(onAction)}
+              className="absolute inset-0 rounded-full focus-visible:-outline-offset-2"
+            />
+            <Circle done={done} overdue={overdue} stepRing={stepRing} />
+          </span>
+          <div className="relative flex min-h-15 min-w-0 flex-1 items-center gap-3 py-3 pl-1.5 text-left">
+            <button
+              type="button"
+              aria-label={openLabel}
+              onClick={tap(onOpen)}
+              className={OVERLAY_BUTTON_CLASS}
+            />
+            <RowBody {...body} />
+          </div>
+        </div>
+      ) : (
+        <div {...gesture} className={cn(ROW_CLASS, slide)}>
           <button
             type="button"
             aria-label={actionLabel}
             onClick={tap(onAction)}
-            className="flex size-11 shrink-0 items-center justify-center rounded-full"
-          >
-            <Circle done={done} overdue={overdue} stepRing={stepRing} />
-          </button>
-          <button
-            type="button"
-            aria-label={openLabel}
-            onClick={tap(onOpen)}
-            className="flex min-h-15 min-w-0 flex-1 items-center gap-3 py-3 pl-1.5 text-left"
-          >
-            <RowBody {...body} />
-          </button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          aria-label={actionLabel}
-          onClick={tap(onAction)}
-          {...gesture}
-          className={cn(ROW_CLASS, slide)}
-        >
+            className={OVERLAY_BUTTON_CLASS}
+          />
           <Circle done={done} overdue={overdue} stepRing={stepRing} />
           <RowBody {...body} />
-        </button>
+        </div>
       )}
     </li>
   );

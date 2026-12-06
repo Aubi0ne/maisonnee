@@ -46,13 +46,14 @@ export function HouseholdScreen() {
         {me ? (
           <ListSection title={settings.section}>
             <ListRow className="p-0">
-              <button
-                type="button"
-                aria-label={settings.open}
-                aria-haspopup="dialog"
-                onClick={settingsSheet.show}
-                className="flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left active:opacity-70"
-              >
+              <div className="relative flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left active:opacity-70">
+                <button
+                  type="button"
+                  aria-label={settings.open}
+                  aria-haspopup="dialog"
+                  onClick={settingsSheet.show}
+                  className="absolute inset-0 focus-visible:-outline-offset-2"
+                />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="font-medium">{settings.open}</span>
                   <span className="truncate text-footnote text-label-2">{settingsSummary(me)}</span>
@@ -62,7 +63,7 @@ export function HouseholdScreen() {
                   strokeWidth={ICON_STROKE_WIDTH}
                   className="size-5 shrink-0 text-label-3"
                 />
-              </button>
+              </div>
             </ListRow>
           </ListSection>
         ) : null}
@@ -77,13 +78,14 @@ export function HouseholdScreen() {
           <ListSection title={memberSection}>
             {members.data.map((member) => (
               <ListRow key={member.id} className="p-0">
-                <button
-                  type="button"
-                  aria-label={openMember(member.name)}
-                  aria-haspopup="dialog"
-                  onClick={() => memberSheet.show(member.id)}
-                  className="flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left active:opacity-70"
-                >
+                <div className="relative flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left active:opacity-70">
+                  <button
+                    type="button"
+                    aria-label={openMember(member.name)}
+                    aria-haspopup="dialog"
+                    onClick={() => memberSheet.show(member.id)}
+                    className="absolute inset-0 focus-visible:-outline-offset-2"
+                  />
                   <Avatar
                     name={member.name}
                     tint={member.tint}
@@ -94,7 +96,7 @@ export function HouseholdScreen() {
                     <span className="truncate font-medium">{member.name}</span>
                     <span className="text-footnote text-label-2">{role[member.role]}</span>
                   </span>
-                </button>
+                </div>
               </ListRow>
             ))}
           </ListSection>

@@ -40,9 +40,9 @@
   --accent: oklch(52% 0.19 268);
   --accent-soft: oklch(93% 0.035 268);
   --on-accent: oklch(99% 0 0);
-  --late: oklch(58% 0.17 32);
+  --late: oklch(54% 0.17 32);
   --late-soft: oklch(94.5% 0.03 32);
-  --done: oklch(62% 0.13 155);
+  --done: oklch(50% 0.13 155);
   --done-soft: oklch(94.5% 0.035 155);
   --warn: oklch(70% 0.15 70);
   --warn-soft: oklch(95.5% 0.045 80);
