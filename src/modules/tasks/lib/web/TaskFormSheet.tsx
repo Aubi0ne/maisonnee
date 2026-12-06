@@ -270,7 +270,7 @@ function NotesField({ value, onChange, error }: NotesFieldProps) {
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
         onChange={(event) => onChange(event.target.value)}
-        className="min-h-24 w-full resize-y rounded-field bg-surface-2 px-4 py-3 text-body text-label placeholder:text-label-3 aria-invalid:ring-2 aria-invalid:ring-late aria-invalid:ring-inset"
+        className="min-h-24 w-full resize-y rounded-field bg-surface-2 px-4 py-3 text-body text-label placeholder:text-label-2 aria-invalid:ring-2 aria-invalid:ring-late aria-invalid:ring-inset"
       />
       {error ? (
         <p id={errorId} className="flex items-start gap-1.5 px-1 text-footnote text-label">

@@ -9,6 +9,7 @@ ici, dans le même commit que le changement de configuration (ADR 0014).
 | `no-restricted-properties` (`Temporal.Now`) | `src/modules/clock/` | C'est le propriétaire de l'heure réelle. |
 | `node/no-process-env` | `src/server/main.ts`, `scripts/`, `e2e/`, `*.config.ts` | Propriétaires de l'environnement (le serveur le valide dans `config.ts`). |
 | `import/no-default-export` | `*.config.ts` | Vite, Playwright et drizzle-kit exigent un export par défaut. |
+| `jsx-a11y/prefer-tag-over-role` | tout le repo | Deux causes : les primitives Base UI posent des rôles sur des éléments composés (`Button role="link"`, `BaseAvatar.Root role="img"`) que la règle remplacerait par un tag natif qui n'existe pas ; les patterns WAI-ARIA sur HTML natif (`<button role="radio">`, `<div role="status">`, `<div role="group">`, `<span role="img">`) ont besoin du rôle explicite. Les autres règles `jsx-a11y` restent actives (`alt-text` a son canary). |
 
 ## Règles ajoutées
 

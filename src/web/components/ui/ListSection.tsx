@@ -52,7 +52,6 @@ function SectionHeading({
           type="button"
           aria-expanded={expanded}
           aria-controls={listId}
-          aria-label={title}
           onClick={onTitleClick}
           className="-mt-4.5 flex min-h-11 w-full items-center gap-1.5 pt-4.5 pb-2 text-left text-footnote font-medium tracking-[0.02em] uppercase"
         >

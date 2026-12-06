@@ -277,6 +277,7 @@ const LINT_CANARIES: readonly (readonly [rule: string, file: string, content: st
     "src/server/tests/hooks.test.ts",
     `import { beforeEach, test } from "bun:test";\nbeforeEach(() => {});\ntest("x", () => {});\n`,
   ],
+  ["jsx-a11y(alt-text)", "src/web/image.tsx", `export const image = <img src="/logo.png" />;\n`],
 ];
 
 const lintRun = once(() =>

@@ -50,6 +50,10 @@ export function EmojiPicker({
   }
 
   function handleKeyDown(event: KeyboardEvent, index: number) {
+    if (event.key === "Escape") {
+      handlePanelKeyDown(event);
+      return;
+    }
     let next: number | undefined;
     if (event.key === "ArrowRight") next = index + 1;
     else if (event.key === "ArrowLeft") next = index - 1;
@@ -62,7 +66,7 @@ export function EmojiPicker({
     focusEmoji(next);
   }
 
-  function handlePanelKeyDown(event: KeyboardEvent<HTMLElement>) {
+  function handlePanelKeyDown(event: KeyboardEvent<Element>) {
     if (event.key !== "Escape") return;
     event.preventDefault();
     event.stopPropagation();
@@ -112,7 +116,6 @@ export function EmojiPicker({
       {open ? (
         <div
           id={gridId}
-          onKeyDown={handlePanelKeyDown}
           className="order-last flex w-full min-w-0 basis-full flex-col gap-3 rounded-row bg-surface-2 p-3 shadow-1"
         >
           <div
@@ -125,6 +128,7 @@ export function EmojiPicker({
                 key={entry.label}
                 type="button"
                 aria-pressed={index === categoryIndex}
+                onKeyDown={handlePanelKeyDown}
                 onClick={() => {
                   setCategoryIndex(index);
                   buttons.current = [];

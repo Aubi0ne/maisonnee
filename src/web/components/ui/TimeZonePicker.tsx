@@ -121,7 +121,7 @@ function TimeZoneList({
             enterKeyHint="search"
             autoComplete="off"
             spellCheck={false}
-            className="h-full min-w-0 flex-1 bg-transparent text-body text-label outline-none placeholder:text-label-3"
+            className="h-full min-w-0 flex-1 bg-transparent text-body text-label outline-none placeholder:text-label-2"
           />
         </div>
       </div>

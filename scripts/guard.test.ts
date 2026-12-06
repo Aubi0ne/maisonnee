@@ -6,6 +6,14 @@ import { join } from "node:path";
 const repoRoot = join(import.meta.dir, "..");
 const guard = join(repoRoot, "scripts/agent-guard.sh");
 
+/** Le gate lance `just check` avec `ALLOW_GUARD_CHANGES=1` après la levée humaine : ces canaries
+ * doivent prouver le refus sans elle, jamais hériter de la levée. */
+const withoutLift = {
+  ...process.env,
+  AGENT_GUARD_BASE: "HEAD~1",
+  ALLOW_GUARD_CHANGES: "",
+};
+
 function git(root: string, ...args: string[]): void {
   const proc = Bun.spawnSync(["git", ...args], { cwd: root });
   if (proc.exitCode !== 0) {
@@ -46,7 +54,7 @@ test("le guard refuse une carte de feature qui perd une preuve", () => {
 
     const proc = Bun.spawnSync(["bash", "scripts/agent-guard.sh"], {
       cwd: root,
-      env: { ...process.env, AGENT_GUARD_BASE: "HEAD~1" },
+      env: withoutLift,
     });
     expect(proc.exitCode).toBe(1);
     expect(proc.stderr.toString()).toContain("preuve retirée d'une carte de feature");
@@ -82,7 +90,7 @@ test("le guard refuse un test qui perd une assertion", () => {
 
     const proc = Bun.spawnSync(["bash", "scripts/agent-guard.sh"], {
       cwd: root,
-      env: { ...process.env, AGENT_GUARD_BASE: "HEAD~1" },
+      env: withoutLift,
     });
     expect(proc.exitCode).toBe(1);
     expect(proc.stderr.toString()).toContain("assertions nettes retirées");

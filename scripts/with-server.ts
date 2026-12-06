@@ -1,15 +1,17 @@
-// Démarre le serveur de prod (déjà buildé) sur une base SQLite temporaire seulement migrée et un
-// port libre, lance la commande passée avec BASE_URL, puis arrête tout et nettoie. Un second serveur
-// sert l'instance `demo` (foyer des Martin) : DEMO_BASE_URL et DEMO_SESSION_TOKEN (session d'Alex)
-// pour les parcours qui ont besoin d'un foyer déjà là. Un troisième sert `tasks` (mêmes membres,
-// sans tâches) : TASK_FORM_BASE_URL et TASK_FORM_SESSION_TOKEN pour le formulaire de tâche, qui
-// modifie le foyer sans perturber les listes observées ailleurs. Un foyer n'existe qu'une fois par
-// instance : `BASE_URL` reste vide pour les parcours de création.
+// Démarre le serveur de prod (déjà buildé) sur des bases SQLite temporaires et des ports libres,
+// lance la commande passée avec les URLs, puis arrête tout et nettoie.
+// - `BASE_URL` : instance `empty`, seulement migrée, pour les parcours de création.
+// - `DEMO_BASE_URL` + `DEMO_SESSION_TOKEN` : instance `demo` (foyer des Martin), session d'Alex.
+// - `TASK_FORM_BASE_URL` + `TASK_FORM_SESSION_TOKEN` : instance `tasks` (mêmes membres, sans
+//   tâches), pour le formulaire de tâche qui modifie le foyer sans perturber les listes observées.
+// - `A11Y_INSTANCES` : une instance dédiée par valeur d'`instance` du registre d'écrans, pour que
+//   le spec axe tourne sans subir les mutations des autres parcours (création de foyer,
+//   invitations…). Chaque entrée porte aussi `sessionToken`, `invitationToken`, `recoveryToken`.
 // Usage : bun scripts/with-server.ts <commande> [args…]   (utilisé par `e2e`)
-import { fixedClock } from "../src/modules/clock";
+import { screens } from "../e2e/screens";
 import { createCleanup } from "./lib/cleanup";
-import { assertBuilt, startServer } from "./lib/server";
-import { createTempDatabase, DEMO_FROZEN_NOW } from "./seed";
+import { startInstances } from "./lib/instances";
+import { assertBuilt } from "./lib/server";
 
 const command = process.argv.slice(2);
 if (command.length === 0) {
@@ -21,30 +23,23 @@ const cleanup = createCleanup();
 let exitCode = 1;
 try {
   assertBuilt();
-  const clock = fixedClock(Temporal.Instant.from(DEMO_FROZEN_NOW));
-  const database = await createTempDatabase({ instance: "empty", clock });
-  cleanup.add(database.cleanup);
-  const server = await startServer(database.path, { frozenNow: DEMO_FROZEN_NOW });
-  cleanup.add(server.stop);
+  const core = await startInstances(["empty", "demo", "tasks"]);
+  cleanup.add(core.stop);
+  const { empty, demo, tasks } = core.byName;
+  if (!empty || !demo || !tasks) throw new Error("Instances de base incomplètes.");
 
-  const demo = await createTempDatabase({ instance: "demo", clock });
-  cleanup.add(demo.cleanup);
-  const demoServer = await startServer(demo.path, { frozenNow: DEMO_FROZEN_NOW });
-  cleanup.add(demoServer.stop);
-
-  const taskForm = await createTempDatabase({ instance: "tasks", clock });
-  cleanup.add(taskForm.cleanup);
-  const taskFormServer = await startServer(taskForm.path, { frozenNow: DEMO_FROZEN_NOW });
-  cleanup.add(taskFormServer.stop);
+  const a11y = await startInstances([...new Set(screens.map((screen) => screen.instance))]);
+  cleanup.add(a11y.stop);
 
   const child = Bun.spawn(command, {
     env: {
       ...process.env,
-      BASE_URL: server.baseUrl,
-      DEMO_BASE_URL: demoServer.baseUrl,
+      BASE_URL: empty.baseUrl,
+      DEMO_BASE_URL: demo.baseUrl,
       DEMO_SESSION_TOKEN: demo.sessionToken ?? "",
-      TASK_FORM_BASE_URL: taskFormServer.baseUrl,
-      TASK_FORM_SESSION_TOKEN: taskForm.sessionToken ?? "",
+      TASK_FORM_BASE_URL: tasks.baseUrl,
+      TASK_FORM_SESSION_TOKEN: tasks.sessionToken ?? "",
+      A11Y_INSTANCES: JSON.stringify(a11y.byName),
     },
     stdio: ["inherit", "inherit", "inherit"],
   });
