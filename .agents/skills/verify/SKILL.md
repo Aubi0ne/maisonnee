@@ -13,6 +13,11 @@ vérifiable est un échec.
 - `VERIFY_ARTIFACTS_DIR` : dossier des preuves, **hors du dépôt** (défaut `/tmp/verify`).
   N'écris rien dans le worktree : un arbre sale fait échouer le workflow.
 
+## Durée et processus
+`just check` dure ~15 s, `just test` ~3 min et `just verify` ~5 min : lance-les **au premier plan** et
+attends leur code de sortie avant de rendre la preuve. Ne détache jamais une sonde (`&`, tâche de
+fond) : le harnais n'attend pas un job laissé en cours et la preuve est invalidée.
+
 ## 1. Démarrer et jouer le scénario réel
 Exécuter `VERIFY_ARTIFACTS_DIR="$VERIFY_ARTIFACTS_DIR" just verify` :
 - `bun run e2e` build l'application (`vite build` + serveur Bun), démarre le vrai serveur via
