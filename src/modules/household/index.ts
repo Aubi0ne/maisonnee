@@ -123,6 +123,127 @@ export function validateTimeZone(zone: string): boolean {
   }
 }
 
+// ── Réglages du foyer (spec §4.4, §4.5, ADR 0021) ─────────────────────────────
+
+/** Heures calmes locales : aucune notification dans `[startHour, endHour)` (0–23, début ≠ fin). */
+export type QuietHours = { readonly startHour: number; readonly endHour: number };
+
+/** Plage par défaut : 21 h – 8 h, dans le fuseau du foyer. */
+export const DEFAULT_QUIET_HOURS: QuietHours = { startHour: 21, endHour: 8 };
+
+/** Qui peut valider une proposition : tout autre membre (défaut), ou seulement les admins. */
+export const VALIDATION_RULES = ["any_other_member", "admins"] as const;
+export type ValidationRule = (typeof VALIDATION_RULES)[number];
+export const DEFAULT_VALIDATION_RULE: ValidationRule = "any_other_member";
+
+export type HouseholdSettings = {
+  readonly quietHours: QuietHours;
+  readonly validationRule: ValidationRule;
+};
+
+export const DEFAULT_HOUSEHOLD_SETTINGS: HouseholdSettings = {
+  quietHours: DEFAULT_QUIET_HOURS,
+  validationRule: DEFAULT_VALIDATION_RULE,
+};
+
+export type HouseholdSettingsFailure = "invalid_quiet_hours" | "invalid_validation_rule";
+
+export type HouseholdSettingsCheck =
+  | { readonly ok: true; readonly settings: HouseholdSettings }
+  | { readonly ok: false; readonly reason: HouseholdSettingsFailure };
+
+const isHour = (value: number): boolean => Number.isInteger(value) && value >= 0 && value <= 23;
+
+const isValidationRule = (value: string): value is ValidationRule =>
+  (VALIDATION_RULES as readonly string[]).includes(value);
+
+/** Valide les réglages saisis : deux heures pleines distinctes, une règle connue. */
+export function validateHouseholdSettings(settings: {
+  readonly quietHours: QuietHours;
+  readonly validationRule: string;
+}): HouseholdSettingsCheck {
+  const { startHour, endHour } = settings.quietHours;
+  if (!isHour(startHour) || !isHour(endHour) || startHour === endHour) {
+    return { ok: false, reason: "invalid_quiet_hours" };
+  }
+  if (!isValidationRule(settings.validationRule)) {
+    return { ok: false, reason: "invalid_validation_rule" };
+  }
+  return {
+    ok: true,
+    settings: {
+      quietHours: { startHour, endHour },
+      validationRule: settings.validationRule,
+    },
+  };
+}
+
+/** Corps de `PATCH /api/household/settings` : la plage et la règle, ensemble. */
+export const HouseholdSettingsInput = z
+  .object({
+    quietHours: z
+      .object({
+        startHour: z.number().int().min(0).max(23),
+        endHour: z.number().int().min(0).max(23),
+      })
+      .strict(),
+    validationRule: z.enum(VALIDATION_RULES),
+  })
+  .strict();
+export type HouseholdSettingsInput = z.infer<typeof HouseholdSettingsInput>;
+
+/** L'instant est-il en heures calmes, et si oui quand la plage se termine-t-elle ? */
+export type QuietHoursWindow =
+  | { readonly active: false }
+  | { readonly active: true; readonly endsAt: Temporal.Instant };
+
+const isInQuietRange = (hour: number, { startHour, endHour }: QuietHours): boolean =>
+  startHour < endHour ? hour >= startHour && hour < endHour : hour >= startHour || hour < endHour;
+
+/**
+ * La prochaine fin d'heures calmes après `instant`, à l'heure pleine locale. On propose les deux
+ * occurrences d'une heure locale qui existe deux fois (passage à l'heure d'hiver) et la borne de la
+ * transition quand l'heure de fin a été sautée (passage à l'heure d'été). Une borne qui laisserait
+ * encore la plage active — 3 h–2 h à 03:00 le jour du saut — ne termine rien : on prend la
+ * suivante.
+ */
+function quietHoursEnd(
+  instant: Temporal.Instant,
+  timeZone: string,
+  quietHours: QuietHours,
+): Temporal.Instant {
+  const date = instant.toZonedDateTimeISO(timeZone).toPlainDate();
+  const candidates = [0, 1, 2].flatMap((days) =>
+    (["compatible", "later"] as const).map((disambiguation) =>
+      date
+        .add({ days })
+        .toPlainDateTime(Temporal.PlainTime.from({ hour: quietHours.endHour }))
+        .toZonedDateTime(timeZone, { disambiguation })
+        .toInstant(),
+    ),
+  );
+  const end = candidates
+    .filter((candidate) => Temporal.Instant.compare(candidate, instant) > 0)
+    .toSorted(Temporal.Instant.compare)
+    .find((candidate) => !isInQuietRange(candidate.toZonedDateTimeISO(timeZone).hour, quietHours));
+  if (!end) throw new Error(`Aucune fin d'heures calmes après ${instant.toString()}`);
+  return end;
+}
+
+/**
+ * « Cet instant est-il en heures calmes, et quand se terminent-elles ? » dans le fuseau du foyer.
+ * Hors plage, `endsAt` est absent : il n'y a rien à différer.
+ */
+export function quietHoursAt(
+  instant: Temporal.Instant,
+  timeZone: string,
+  quietHours: QuietHours,
+): QuietHoursWindow {
+  const hour = instant.toZonedDateTimeISO(timeZone).hour;
+  if (!isInQuietRange(hour, quietHours)) return { active: false };
+  return { active: true, endsAt: quietHoursEnd(instant, timeZone, quietHours) };
+}
+
 export type CreateHouseholdFailure =
   | "invalid_household_name"
   | "invalid_member_name"
@@ -206,7 +327,12 @@ export type HouseholdMemberView = MemberView & {
   readonly joinedOn: string;
 };
 
-export type HouseholdView = { readonly name: string; readonly timeZone: string };
+export type HouseholdView = {
+  readonly name: string;
+  readonly timeZone: string;
+  readonly quietHours: QuietHours;
+  readonly validationRule: ValidationRule;
+};
 
 export type Me = {
   readonly member: MemberView;

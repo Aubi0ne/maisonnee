@@ -237,6 +237,40 @@ export const fr = {
     revokeConfirm: "Révoquer l’invitation",
     revokeFailed: "La révocation n’a pas abouti. Réessaie dans un instant.",
     openMember: (name: string) => `Ouvrir la fiche de ${name}`,
+    settings: {
+      section: "Réglages",
+      open: "Heures calmes et validation",
+      sheetTitle: "Réglages",
+      quietHours: {
+        title: "Heures calmes",
+        start: "Début",
+        end: "Fin",
+        hour: (hour: number) => `${hour} h`,
+        help: (timeZone: string) =>
+          `Aucun rappel entre ces heures, dans le fuseau du foyer (${timeZone}).`,
+      },
+      validation: {
+        title: "Qui valide les propositions",
+        help: "Les changements de règle d’une tâche attendent l’accord d’un valideur.",
+        rules: {
+          any_other_member: {
+            label: "Tout autre membre",
+            description: "Toute personne du foyer, sauf l’auteur de la proposition.",
+          },
+          admins: {
+            label: "Admins",
+            description: "Seuls les admins du foyer valident.",
+          },
+        },
+      },
+      readOnly: "Seul un admin peut modifier ces réglages.",
+      invalidHours: "Le début et la fin doivent être différents.",
+      save: "Enregistrer",
+      retry: "Réessayer",
+      saved: "Réglages enregistrés",
+      failed: "Les réglages n’ont pas pu être enregistrés. Réessaie dans un instant.",
+      summary: (start: number, end: number) => `${start} h – ${end} h`,
+    },
   },
   member: {
     sheetTitle: "Fiche du membre",

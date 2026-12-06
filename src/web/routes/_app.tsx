@@ -11,7 +11,7 @@ export const Route = createFileRoute("/_app")({
   // d'un membre (depuis le Foyer) ; `?tache=nouvelle` ou `?tache=<id>`, le formulaire de tâche.
   validateSearch: (
     search: Record<string, unknown>,
-  ): { profil?: true; membre?: string; tache?: string } => ({
+  ): { profil?: true; membre?: string; tache?: string; reglages?: true } => ({
     ...(search["profil"] === undefined ? {} : { profil: true as const }),
     ...(typeof search["membre"] === "string" && search["membre"].length > 0
       ? { membre: search["membre"] }
@@ -19,6 +19,7 @@ export const Route = createFileRoute("/_app")({
     ...(typeof search["tache"] === "string" && search["tache"].length > 0
       ? { tache: search["tache"] }
       : {}),
+    ...(search["reglages"] === undefined ? {} : { reglages: true as const }),
   }),
   beforeLoad: ({ context }) => requireSignedIn(context.queryClient),
   component: AppLayout,

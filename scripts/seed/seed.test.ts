@@ -40,7 +40,12 @@ test("l'instance demo contient le foyer des Martin avec Alex admin 🦊 et un je
         avatar: { kind: "emoji", emoji: "🦊" },
         theme: "auto",
       },
-      household: { name: "La maison des Martin", timeZone: "Europe/Paris" },
+      household: {
+        name: "La maison des Martin",
+        timeZone: "Europe/Paris",
+        quietHours: { startHour: 21, endHour: 8 },
+        validationRule: "any_other_member",
+      },
       // Sam (seed demo) a la teinte 2 : elle n'est plus proposée à Alex.
       availableTints: [1, 3, 4, 5, 6, 7, 8],
     });

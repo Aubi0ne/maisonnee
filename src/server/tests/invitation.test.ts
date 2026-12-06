@@ -140,7 +140,12 @@ test("rejoindre crée un membre, teinte libre la plus basse, avec son emoji, et 
       avatar: { kind: "emoji", emoji: "🐼" },
       theme: "auto",
     },
-    household: { name: "La maison des Martin", timeZone: "Europe/Paris" },
+    household: {
+      name: "La maison des Martin",
+      timeZone: "Europe/Paris",
+      quietHours: { startHour: 21, endHour: 8 },
+      validationRule: "any_other_member",
+    },
     // Alex a la 1, Léa la 3 : Sam garde la sienne et voit les libres.
     availableTints: [2, 4, 5, 6, 7, 8],
   });

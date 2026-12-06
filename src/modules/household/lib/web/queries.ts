@@ -1,7 +1,12 @@
 import { queryOptions, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../../../web/lib/api";
 import { meQuery } from "../../../auth/web";
-import type { HouseholdMemberView, Role, UpdateProfileInput } from "../../index";
+import type {
+  HouseholdMemberView,
+  HouseholdSettingsInput,
+  Role,
+  UpdateProfileInput,
+} from "../../index";
 
 /** Les membres du foyer (visibles de tout membre connecté). */
 export const membersQuery = queryOptions({
@@ -96,5 +101,38 @@ export function useMemberChanges() {
       ),
     remove: async (id: string) =>
       settle(await sendMemberChange(() => api.members[":id"].$delete({ param: { id } }))),
+  };
+}
+
+export type UpdateSettingsOutcome =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: "invalid_quiet_hours" | "failed" };
+
+/**
+ * Enregistre les réglages du foyer (heures calmes, règle de validation) puis relit `meQuery` : le
+ * résumé du Foyer et la prochaine ouverture de la sheet montrent l'état enregistré.
+ */
+export function useUpdateHouseholdSettings() {
+  const queryClient = useQueryClient();
+  return async (input: HouseholdSettingsInput): Promise<UpdateSettingsOutcome> => {
+    let outcome: UpdateSettingsOutcome;
+    try {
+      const res = await api.household.settings.$patch({ json: input });
+      if (res.ok) {
+        outcome = { ok: true };
+      } else if (res.status === 400) {
+        const { error } = (await res.json().catch(() => ({}))) as { error?: string };
+        outcome =
+          error === "invalid_quiet_hours"
+            ? { ok: false, reason: "invalid_quiet_hours" }
+            : { ok: false, reason: "failed" };
+      } else {
+        outcome = { ok: false, reason: "failed" };
+      }
+    } catch {
+      outcome = { ok: false, reason: "failed" };
+    }
+    await queryClient.invalidateQueries({ queryKey: meQuery.queryKey, exact: true });
+    return outcome;
   };
 }

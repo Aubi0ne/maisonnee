@@ -32,11 +32,19 @@ import type { Clock } from "../clock";
 import {
   ChangeRoleInput,
   CreateHouseholdInput,
+  HouseholdSettingsInput,
   UpdateProfileInput,
   validateNewHousehold,
+  type HouseholdSettingsFailure,
   type Me,
 } from "../household";
-import { createHousehold, getMe, toHouseholdMemberView, updateProfile } from "../household/server";
+import {
+  createHousehold,
+  getMe,
+  toHouseholdMemberView,
+  updateHouseholdSettings,
+  updateProfile,
+} from "../household/server";
 import type { NewPasskey, Storage, StoredMember } from "../storage/server";
 import {
   challengeExpiresAt,
@@ -246,6 +254,15 @@ function memberChangeFailure(c: Context, reason: "not_found" | "forbidden" | "la
     ? c.json({ error: reason } as const, 403)
     : c.json({ error: reason } as const, 409);
 }
+
+function settingsChangeFailure(
+  c: Context,
+  reason: "not_found" | "forbidden" | HouseholdSettingsFailure,
+) {
+  if (reason === "not_found") return c.json({ error: reason } as const, 404);
+  if (reason === "forbidden") return c.json({ error: reason } as const, 403);
+  return c.json({ error: reason } as const, 400);
+}
 /**
  * Début d'une cérémonie d'enregistrement : options WebAuthn pour `memberId`, et challenge à usage
  * unique qui garde `payload` (validé par l'appelant) jusqu'à la vérification.
@@ -441,6 +458,15 @@ export function authRoutes(deps: AuthDeps) {
         .listMembers(member.householdId)
         .map((other) => toHouseholdMemberView(other, timeZone));
       return c.json({ members }, 200);
+    })
+
+    .patch("/household/settings", jsonBody(HouseholdSettingsInput), (c) => {
+      const member = currentMember(c, deps);
+      if (!member) return c.json({ error: "unauthorized" } as const, 401);
+      const updated = updateHouseholdSettings(storage, member.id, c.req.valid("json"));
+      return updated.ok
+        ? c.json({ me: requireMe(storage, member.id) }, 200)
+        : settingsChangeFailure(c, updated.reason);
     })
 
     .patch("/members/:id", jsonBody(ChangeRoleInput), (c) => {
