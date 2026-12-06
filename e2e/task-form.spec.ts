@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { fr } from "../src/web/lib/i18n/fr";
+import { assertNoA11yViolations } from "./a11y";
 import { taskFormBaseUrl, taskFormTest as test } from "./session";
 
 // Alex, connecté sur l'instance `tasks` (mêmes membres que la démo, sans tâche) : les créations de
@@ -195,6 +196,29 @@ test("un refus serveur ciblé affiche le message de son code, pas le message gé
 
   await expect(dialog.getByText(fr.taskForm.errors.owner)).toBeVisible();
   await expect(dialog.getByText(fr.taskForm.errors.fail)).toHaveCount(0);
+});
+
+test("un envoi coupé par le réseau garde la sheet ouverte, le message générique lisible et le bouton actif", async ({
+  page,
+}) => {
+  const dialog = await openNewTask(page);
+  await page.route("**/api/tasks", (route) =>
+    route.request().method() === "POST" ? route.abort("failed") : route.continue(),
+  );
+  await dialog.getByLabel(fields.title).fill("Ranger le garage");
+  await dialog.getByRole("switch", { name: fields.maxDelayToggle }).click();
+  await dialog.getByRole("button", { name: fr.taskForm.save }).click();
+
+  await expect(dialog.getByText(fr.taskForm.errors.fail)).toBeVisible();
+  await expect(dialog.getByText(fr.taskForm.errors.owner)).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: fr.taskForm.save })).toBeEnabled();
+  await assertNoA11yViolations(page);
+
+  await dialog.getByRole("button", { name: fr.common.cancel }).click();
+  await expect(
+    page.getByRole("button", { name: fr.today.complete("Ranger le garage"), exact: true }),
+  ).toHaveCount(0);
 });
 
 test("le sélecteur d'emoji s'ouvre sans déborder et Échap ne ferme que lui", async ({ page }) => {
