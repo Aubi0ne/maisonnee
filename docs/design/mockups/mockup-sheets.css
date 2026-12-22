@@ -1,0 +1,27 @@
+/* Compléments de mockup.css pour les sheets avec barre d'actions fixe (#79, #80). */
+.head{padding:12px 4px 2px}
+.screen{padding:0 20px 120px}
+.sheet{border-radius:22px 22px 0 0}
+.pad{padding:0 20px 110px}
+.under{transform:none;border-radius:0;opacity:1;filter:none}
+.actions{padding:12px 20px 20px;grid-template-columns:1fr}
+.tabbar{height:61px}
+.tab{color:var(--label-2)}
+.step .meta,.hero p{font-size:15px}
+.chk{border-color:var(--label-2)}
+.f{margin-bottom:20px}
+.f>label{display:block;font-size:15px;font-weight:500;padding:0 4px 6px}
+.ti{display:flex;gap:10px;margin:8px 0 20px}
+.em0{width:48px;height:48px;border-radius:10px;background:var(--surface-2);display:grid;place-items:center;font-size:24px}
+.inp{flex:1;height:48px;border-radius:10px;background:var(--surface-2);display:flex;align-items:center;padding:0 16px;font-size:17px}
+.seg{margin:0}
+.seg.t3{grid-template-columns:1fr 1fr 1fr}
+.chips{display:flex;gap:8px}
+.chip{display:flex;gap:8px;align-items:center;border-radius:99px;padding:6px 14px 6px 6px;background:var(--surface-2);font-weight:600;font-size:15px}
+.chip.on{background:var(--accent-soft);color:var(--accent)}
+.wd{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:10px}
+.wd i{font-style:normal;height:44px;border-radius:99px;background:var(--surface-2);display:grid;place-items:center;font-weight:600;font-size:15px}
+.wd i.on{background:var(--accent);color:var(--on-accent)}
+.opt{display:flex;align-items:center;gap:12px;padding:11px 16px;background:var(--surface);border-radius:14px;box-shadow:var(--shadow-1)}
+.opt div{flex:1}
+.opt small{display:block;color:var(--label-2);font-size:13px;margin-top:2px}
