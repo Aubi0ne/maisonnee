@@ -84,6 +84,49 @@ test("le service worker n'est jamais mis en cache par le navigateur", async () =
   expect(res.headers.get("cache-control")).toBe("no-cache");
 });
 
+test("un asset hashé est mis en cache sans revalidation", async () => {
+  const t = createTestApp({ webRoot: createWebRoot() });
+
+  const res = await t.app.request("/assets/index-abc123.js");
+
+  expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+});
+
+test("un asset introuvable n'est pas mis en cache comme immuable", async () => {
+  const t = createTestApp({ webRoot: createWebRoot() });
+
+  const res = await t.app.request("/assets/missing.js");
+
+  expect(res.status).toBe(404);
+  expect(res.headers.get("cache-control")).toBeNull();
+});
+
+test("le shell est revalidé à chaque navigation", async () => {
+  const t = createTestApp({ webRoot: createWebRoot() });
+
+  for (const path of ["/", "/index.html", "/taches"]) {
+    const res = await t.app.request(path);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-cache");
+  }
+});
+
+test("un fichier statique est compressé pour un navigateur qui l'accepte", async () => {
+  const t = createTestApp({ webRoot: createWebRoot() });
+  const path = "/assets/index-abc123.js";
+
+  const compressed = await t.app.request(path, { headers: { "accept-encoding": "gzip, br" } });
+  const plain = await t.app.request(path);
+
+  expect(compressed.headers.get("content-encoding")).toBe("gzip");
+  expect(compressed.headers.get("vary")).toContain("Accept-Encoding");
+  expect(new TextDecoder().decode(Bun.gunzipSync(await compressed.arrayBuffer()))).toBe(
+    "export {};",
+  );
+  expect(plain.headers.get("content-encoding")).toBeNull();
+});
+
 test("GET /api/health expose frozenClock: true uniquement quand l'horloge est figée", async () => {
   const frozen = createTestApp({ frozenClock: true });
   const live = createTestApp({ frozenClock: false });
