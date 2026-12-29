@@ -15,6 +15,7 @@ process.exit(
     command("features", ["bun", "run", "--silent", "features"], 5_000),
     composeStep(),
     { name: "adr", budgetMs: 5_000, run: () => adrStep() },
-    command("tests", ["bun", "test"], 60_000),
+    // Un processus par cœur, chaque fichier isolé : la suite complète, sans état partagé.
+    command("tests", ["bun", "test", "--parallel"], 60_000),
   ]),
 );

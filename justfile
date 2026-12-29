@@ -46,7 +46,7 @@ check-changed:
       ./node_modules/.bin/oxfmt --check $files
     fi
     bun run typecheck
-    bun test
+    bun test --parallel
 
 # Suite complète, exigée par la CI.
 test:
@@ -59,7 +59,8 @@ verify:
     dir="${VERIFY_ARTIFACTS_DIR:-/tmp/verify}"
     mkdir -p "$dir"
     bun run e2e 2>&1 | tee "$dir/e2e.log"
-    SHOTS_DIR="$dir" bun run shots 2>&1 | tee "$dir/shots.log"
+    # `e2e` vient de builder : les captures réutilisent ce dist/ au lieu de le refaire.
+    SHOTS_DIR="$dir" bun scripts/shots.ts 2>&1 | tee "$dir/shots.log"
 
 # Captures seules (revue de design) ; `just verify` y ajoute les e2e.
 shots:

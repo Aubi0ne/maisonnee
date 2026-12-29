@@ -10,6 +10,10 @@ import { findAdrViolations } from "../lib/adr";
 
 const REPO = resolve(import.meta.dir, "../..");
 
+// Les canaries lancent les vrais outils : sur une machine chargée, les 5 s par défaut de Bun ne
+// suffisent pas à dependency-cruiser. Le délai borne un blocage, il ne mesure pas une performance.
+const TOOL_TIMEOUT_MS = 30_000;
+
 type Tree = Readonly<Record<string, string>>;
 
 function writeTree(root: string, tree: Tree) {
@@ -98,10 +102,14 @@ const CORRECT: Tree = {
   "scripts/tool.ts": `export const tool = 1;\n`,
 };
 
-test("témoin : un module correct ne déclenche aucune règle de seam ni de lint", async () => {
-  expect(await seamViolations(CORRECT)).toEqual([]);
-  expect(await lintViolations(CORRECT)).toEqual([]);
-});
+test(
+  "témoin : un module correct ne déclenche aucune règle de seam ni de lint",
+  async () => {
+    expect(await seamViolations(CORRECT)).toEqual([]);
+    expect(await lintViolations(CORRECT)).toEqual([]);
+  },
+  TOOL_TIMEOUT_MS,
+);
 
 const SEAM_CANARIES: readonly (readonly [rule: string, file: string, content: string])[] = [
   ["src-layout", "src/domain/rules.ts", `import { z } from "zod";\nexport const s = z.string();\n`],
@@ -237,16 +245,20 @@ const seamRun = once(() =>
   }),
 );
 
-test.each(SEAM_CANARIES)("seam %s mord (%s)", async (rule, file) => {
-  const violations = await seamRun();
-  const fromThisCanary = violations.filter(
-    (v) =>
-      v.rule === rule &&
-      (v.from === file || (rule === "no-circular" && v.from.startsWith("src/modules/loop/"))),
-  );
+test.each(SEAM_CANARIES)(
+  "seam %s mord (%s)",
+  async (rule, file) => {
+    const violations = await seamRun();
+    const fromThisCanary = violations.filter(
+      (v) =>
+        v.rule === rule &&
+        (v.from === file || (rule === "no-circular" && v.from.startsWith("src/modules/loop/"))),
+    );
 
-  expect(fromThisCanary).not.toEqual([]);
-});
+    expect(fromThisCanary).not.toEqual([]);
+  },
+  TOOL_TIMEOUT_MS,
+);
 
 const LINT_CANARIES: readonly (readonly [rule: string, file: string, content: string])[] = [
   ["node(no-process-env)", "src/server/env.ts", `export const p = process.env["PORT"];\n`],
@@ -287,11 +299,15 @@ const lintRun = once(() =>
   }),
 );
 
-test.each(LINT_CANARIES)("lint %s mord (%s)", async (rule, file) => {
-  const violations = await lintRun();
+test.each(LINT_CANARIES)(
+  "lint %s mord (%s)",
+  async (rule, file) => {
+    const violations = await lintRun();
 
-  expect(violations).toContainEqual({ rule, from: file });
-});
+    expect(violations).toContainEqual({ rule, from: file });
+  },
+  TOOL_TIMEOUT_MS,
+);
 
 /** Petit dépôt git avec une ADR commitée, pour exercer le contrôle append-only. */
 async function adrRepo(change: (path: string) => void) {
